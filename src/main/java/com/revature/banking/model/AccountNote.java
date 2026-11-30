@@ -6,6 +6,7 @@ import java.time.*;
 public class AccountNote {
 
     public static final String SUSPICIOUS_ACTIVITY_TAG = "suspicious-activity";
+    public static final String RESOLVED_TAG = "resolved";
 
     long accountId;
     long employeeId;

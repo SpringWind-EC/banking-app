@@ -7,18 +7,26 @@ import com.revature.banking.service.InputValidator;
 
 import java.io.Console;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
+import java.util.function.Function;
 
 public class ConsoleIO {
 
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yyyy");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MM/dd/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
     private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
+    private static final ZoneId DISPLAY_ZONE = ZoneId.systemDefault();
 
     private final Scanner scanner;
 
@@ -78,6 +86,19 @@ public class ConsoleIO {
         }
     }
 
+    <T> T chooseFilter(String title, String anyLabel, List<T> choices, Function<T, String> label) {
+        List<String> options = new ArrayList<>();
+        options.add(anyLabel);
+        choices.stream().map(label).forEach(options::add);
+        int choice = menu(title, options.toArray(String[]::new));
+        return choice == 1 ? null : choices.get(choice - 2);
+    }
+
+    Long chooseEmployeeFilter(String title, List<Long> employeeIds) {
+        return chooseFilter(title, "Any employee", employeeIds.stream().distinct().sorted().toList(),
+                id -> "Employee #" + id);
+    }
+
     public int readInt(String prompt) {
         while (true) {
             String text = readLine(prompt);
@@ -110,6 +131,23 @@ public class ConsoleIO {
         }
     }
 
+    record DateRange(Instant fromInclusive, Instant toExclusive) {
+    }
+
+    DateRange chooseDateRange() {
+        int choice = menu("Date range (" + DISPLAY_ZONE.getId() + ")",
+                new String[] { "Any date", "On or after a date", "On or before a date", "Between two dates" });
+        LocalDate from = choice == 2 || choice == 4 ? readDate("Start date (MM/dd/yyyy): ") : null;
+        LocalDate to = choice == 3 || choice == 4 ? readDate("End date (MM/dd/yyyy): ") : null;
+        while (from != null && to != null && to.isBefore(from)) {
+            error("The end date must be on or after the start date.");
+            to = readDate("End date (MM/dd/yyyy): ");
+        }
+        // The query uses an exclusive upper bound so the entire last day is included.
+        return new DateRange(from == null ? null : from.atStartOfDay(DISPLAY_ZONE).toInstant(),
+                to == null ? null : to.plusDays(1).atStartOfDay(DISPLAY_ZONE).toInstant());
+    }
+
     public boolean confirm(String prompt) {
         while (true) {
             String answer = readLine(prompt + " (y/n): ").toLowerCase();
@@ -137,6 +175,14 @@ public class ConsoleIO {
         return String.format("$%,.2f", amount);
     }
 
+    static String formatDateTime(LocalDateTime dateTime) {
+        return dateTime.format(DATE_TIME_FORMAT);
+    }
+
+    static String formatTimestamp(Instant timestamp) {
+        return formatDateTime(LocalDateTime.ofInstant(timestamp, DISPLAY_ZONE));
+    }
+
     public void printAccounts(List<Account> accounts) {
         if (accounts.isEmpty()) {
             System.out.println("  No accounts found.");
@@ -155,7 +201,8 @@ public class ConsoleIO {
             System.out.println("  No transactions found.");
             return;
         }
-        System.out.printf("  %-16s %-13s %13s %14s  %s%n", "Date", "Type", "Amount", "Balance after", "Details");
+        System.out.printf("  %-14s %-16s %-13s %13s %14s  %s%n",
+                "Transaction ID", "Date", "Type", "Amount", "Balance after", "Details");
         for (Transaction t : transactions) {
             String sign = t.getTransactionType().isCredit() ? "+" : "-";
             String details = "";
@@ -168,8 +215,8 @@ public class ConsoleIO {
             if (t.getDescription() != null) {
                 details += t.getDescription();
             }
-            System.out.printf("  %-16s %-13s %13s %14s  %s%n",
-                    t.getCreatedAt().format(DATE_TIME_FORMAT), t.getTransactionType(),
+            System.out.printf("  %-14s %-16s %-13s %13s %14s  %s%n",
+                    t.getTransactionId(), formatDateTime(t.getCreatedAt()), t.getTransactionType(),
                     sign + money(t.getAmount()), money(t.getBalanceAfter()), details);
         }
     }

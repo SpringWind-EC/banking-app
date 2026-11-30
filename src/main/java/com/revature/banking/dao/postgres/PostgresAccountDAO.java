@@ -37,6 +37,22 @@ public class PostgresAccountDAO implements AccountDAO {
     }
 
     @Override
+    public List<Account> selectAllAccounts() {
+        String query = "SELECT * FROM bankapp.accounts ORDER BY account_id";
+        List<Account> accounts = new ArrayList<>();
+        try (Connection conn = ConnectionUtil.getConnection();
+                PreparedStatement ps = conn.prepareStatement(query);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                accounts.add(mapRow(rs));
+            }
+            return accounts;
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not load the accounts from the database.", e);
+        }
+    }
+
+    @Override
     public List<Account> selectAccountsByCustomerId(int customerId) {
         String query = "SELECT * FROM bankapp.accounts WHERE customer_id=? ORDER BY account_id";
         List<Account> accounts = new ArrayList<>();

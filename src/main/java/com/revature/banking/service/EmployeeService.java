@@ -8,11 +8,14 @@ import com.revature.banking.exception.DataAccessException;
 import com.revature.banking.exception.RecordNotFoundException;
 import com.revature.banking.exception.ValidationException;
 import com.revature.banking.model.Account;
+import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.AccountStatus;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.ActivityLog.Action;
 
 import com.revature.banking.model.Customer;
+import com.revature.banking.model.LogSearch;
+import com.revature.banking.model.NoteSearch;
 import com.revature.banking.model.Transaction;
 
 import java.math.BigDecimal;
@@ -57,9 +60,7 @@ public class EmployeeService {
     }
 
     public List<Account> getCustomerAccounts(Session session, int customerId) {
-        getCustomer(session, customerId);
-
-        List<Account> accounts = accountDAO.selectAccountsByCustomerId(customerId);
+        List<Account> accounts = findAccountsForCustomer(session, customerId);
         if (accounts.isEmpty()) {
             throw new RecordNotFoundException("No accounts found for customer " + customerId);
         }
@@ -67,6 +68,16 @@ public class EmployeeService {
                 .createActivityLog(new ActivityLog((long) session.getUserId(), Action.VIEWING_CUSTOMER_ACCOUNTS, null,
                         (long) customerId, Instant.now(), "Viewed customer info >" + customerId));
         return accounts;
+    }
+
+    public List<Account> findAccountsForCustomer(Session session, int customerId) {
+        getCustomer(session, customerId);
+        return accountDAO.selectAccountsByCustomerId(customerId);
+    }
+
+    public List<Account> listAccountsForSelection(Session session) {
+        session.requireEmployee();
+        return accountDAO.selectAllAccounts();
     }
 
     public Account getAccount(Session session, int accountId) {
@@ -104,6 +115,16 @@ public class EmployeeService {
     public List<String> getAccountNoteTags(Session session) {
         session.requireEmployee();
         return accountNoteService.findDistinctTags();
+    }
+
+    public List<AccountNote> searchAccountNotes(Session session, NoteSearch search) {
+        session.requireEmployee();
+        return accountNoteService.searchAccountNotes(search);
+    }
+
+    public List<ActivityLog> searchActivityLogs(Session session, LogSearch search) {
+        session.requireEmployee();
+        return activityLogService.searchLogs(search);
     }
 
     public List<Account> getOpenFlaggedAccounts(Session session) {

@@ -8,6 +8,7 @@ import com.revature.banking.model.AccountStatus;
 
 public interface AccountDAO {
     public Account selectAccountById(int accountId);
+    public List<Account> selectAllAccounts();
     public List<Account> selectAccountsByCustomerId(int customerId);
     public List<Account> selectAccountsByStatus(AccountStatus status);
 

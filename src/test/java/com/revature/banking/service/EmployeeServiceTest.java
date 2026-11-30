@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,12 +15,17 @@ import org.junit.Test;
 
 import com.revature.banking.dao.AccountDAO;
 import com.revature.banking.dao.AccountNoteDAO;
+import com.revature.banking.dao.ActivityLogDAO;
 import com.revature.banking.dao.TransactionDAO;
 import com.revature.banking.exception.AccessDeniedException;
 import com.revature.banking.exception.RecordNotFoundException;
 import com.revature.banking.exception.ValidationException;
 import com.revature.banking.model.Account;
 import com.revature.banking.model.AccountNote;
+import com.revature.banking.model.ActivityLog.Action;
+import com.revature.banking.model.LogSearch;
+import com.revature.banking.model.NoteSearch;
+import com.revature.banking.model.NoteSearch.TagMatch;
 import com.revature.banking.model.Transaction;
 
 public class EmployeeServiceTest {
@@ -33,6 +39,8 @@ public class EmployeeServiceTest {
     private List<Long> openFlagIds = List.of();
     private int openFlagQueries;
     private Transaction transaction;
+    private NoteSearch queriedNotes;
+    private LogSearch queriedLogs;
 
     private final EmployeeService service = new EmployeeService(
             null,
@@ -56,9 +64,17 @@ public class EmployeeServiceTest {
                     openFlagQueries++;
                     yield openFlagIds;
                 }
+                case "searchNotes" -> {
+                    queriedNotes = (NoteSearch) args[0];
+                    yield List.of();
+                }
                 default -> throw new AssertionError(method);
             })),
-            null);
+            new ActivityLogService(fake(ActivityLogDAO.class, (method, args) -> {
+                assertEquals("searchLogs", method);
+                queriedLogs = (LogSearch) args[0];
+                return List.of();
+            })));
 
     @Test
     public void createsFlagWithMatchingTransactionAndSessionAuthor() {
@@ -124,6 +140,32 @@ public class EmployeeServiceTest {
         expectFailure(AccessDeniedException.class, () -> service.getOpenFlaggedAccounts(customer));
         assertEquals(0, openFlagQueries);
         assertTrue(accountLookups.isEmpty());
+    }
+
+    @Test
+    public void employeeCanQueryNotesAndActivityLogsWithFilters() {
+        Instant start = Instant.parse("2026-11-27T00:00:00Z");
+        Instant end = start.plusSeconds(86400);
+        NoteSearch noteFilter = new NoteSearch(25L, 7L, start, end, List.of("Suspicious Activity"), TagMatch.ANY);
+        LogSearch logFilter = new LogSearch(7L, Action.CREATING_NOTES, start, end, 25L, null);
+
+        service.searchAccountNotes(employee, noteFilter);
+        service.searchActivityLogs(employee, logFilter);
+
+        assertEquals(new NoteSearch(25L, 7L, start, end, List.of("suspicious-activity"), TagMatch.ANY), queriedNotes);
+        assertEquals(logFilter, queriedLogs);
+    }
+
+    @Test
+    public void customerCannotReadNotesOrActivityLogs() {
+        NoteSearch noteFilter = new NoteSearch(null, null, null, null, List.of(), TagMatch.ANY);
+        LogSearch logFilter = new LogSearch(null, null, null, null, null, null);
+
+        expectFailure(AccessDeniedException.class, () -> service.searchAccountNotes(customer, noteFilter));
+        expectFailure(AccessDeniedException.class, () -> service.searchActivityLogs(customer, logFilter));
+
+        assertNull(queriedNotes);
+        assertNull(queriedLogs);
     }
 
     private static void expectFailure(Class<? extends RuntimeException> expected, Runnable action) {

@@ -16,19 +16,22 @@ public class EmployeeMenu {
     private final EmployeeService employeeService;
     private final Session session;
     private final AccountNoteAction noteAction;
+    private final ActivityLogAction activityLogAction;
 
     public EmployeeMenu(ConsoleIO io, EmployeeService employeeService, Session session) {
         this.io = io;
         this.employeeService = employeeService;
         this.session = session;
         this.noteAction = new AccountNoteAction(employeeService);
+        this.activityLogAction = new ActivityLogAction(employeeService);
     }
 
     public void run() {
         String[] options = {
                 "Search customers", "View a customer's accounts", "View an account's transactions",
                 "Wire transfer", "Freeze an account", "Unfreeze an account", "List frozen accounts",
-                "Create an account note or flag", "List accounts with open flags", "Log out" };
+                "Create an account note or flag", "List accounts with open flags", "View and filter account notes",
+                "View and filter activity logs", "Log out" };
         io.success("Logged in as employee " + session.getDisplayName() + ".");
 
         while (true) {
@@ -46,8 +49,10 @@ public class EmployeeMenu {
                     case 5 -> freeze();
                     case 6 -> unfreeze();
                     case 7 -> io.printAccounts(employeeService.getFrozenAccounts(session));
-                    case 8 -> noteAction.addAccountNote(io, session);
-                    case 9 -> io.printAccounts(employeeService.getOpenFlaggedAccounts(session));
+                    case 8 -> addAccountNote();
+                    case 9 -> noteAction.listOpenFlags(io, session);
+                    case 10 -> noteAction.viewAccountNotes(io, session);
+                    case 11 -> activityLogAction.viewActivityLogs(io, session);
                 }
             } catch (BankException e) {
                 io.error(e.getMessage());
@@ -117,6 +122,10 @@ public class EmployeeMenu {
         List<String> warnings = employeeService.unfreezeAccount(session, accountId, reason);
         io.success("Account #" + accountId + " is ACTIVE again.");
         printWarnings(warnings);
+    }
+
+    private void addAccountNote() {
+        noteAction.addAccountNote(io, session);
     }
 
     private void printWarnings(List<String> warnings) {

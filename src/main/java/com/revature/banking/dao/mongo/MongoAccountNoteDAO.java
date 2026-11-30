@@ -20,6 +20,7 @@ import org.bson.conversions.Bson;
 import java.time.Instant;
 import java.util.*;
 
+import static com.revature.banking.model.AccountNote.RESOLVED_TAG;
 import static com.revature.banking.model.AccountNote.SUSPICIOUS_ACTIVITY_TAG;
 
 public class MongoAccountNoteDAO implements AccountNoteDAO {
@@ -147,7 +148,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
 
     @Override
     public List<Long> findOpenFlag() {
-        List<AccountNote> notes = getAccountNoteByTag(SUSPICIOUS_ACTIVITY_TAG, "resolved");
+        List<AccountNote> notes = getAccountNoteByTag(SUSPICIOUS_ACTIVITY_TAG, RESOLVED_TAG);
         Map<Long, Instant> latestFlags = new LinkedHashMap<>();
         Map<Long, Instant> latestResolutions = new HashMap<>();
 
@@ -158,7 +159,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
             if (note.isFlag()) {
                 latestFlags.putIfAbsent(accountId, createdAt);
             }
-            if (note.getTags().contains("resolved")) {
+            if (note.getTags().contains(RESOLVED_TAG)) {
                 latestResolutions.putIfAbsent(accountId, createdAt);
             }
         }

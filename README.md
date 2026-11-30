@@ -33,9 +33,13 @@ Run the console from the repository root.
 mvn -q compile exec:java
 ```
 
-Choose **Employee login**, then **Create an account note or flag**. Enter an existing account ID, the note text, and one or more comma-separated tags. Use `suspicious-activity` to flag the account. If you enter a related transaction ID, it must belong to the account. The signed-in employee is recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
+Choose **Employee login**, then **Create an account note or flag**. Choose the note type and select from the numbered account list. Use **Search by customer** to narrow the choices. Select a transaction from that account’s history or choose **No linked transaction**. The console skips that selection if there is no history. Select or deselect existing tags by number, or add a custom tag. A suspicious-activity flag automatically gets the `suspicious-activity` tag. The signed-in employee is shown and recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
 
-Choose **List accounts with open flags** to see the current PostgreSQL account records for open suspicious-activity flags.
+Choose **List accounts with open flags** to see the current PostgreSQL account records for open suspicious-activity flags. Add a new note tagged `resolved` when a review clears a flag.
+
+Choose **View and filter account notes** for an individual account or all accounts. Select a tag, author, or date range to narrow the newest-first history. A linked transaction is shown by ID. To correct a note, add a new note with the `correction` tag and describe what changed.
+
+Choose **View and filter activity logs** for an individual account or all activity. Filters support employee, action, and date range. Use **All activity logs** for customer-level events such as viewing a customer's accounts. Both histories display dates and interpret date filters in the console's local time zone. The end date includes the full day.
 
 ### Run the MongoDB integration tests
 

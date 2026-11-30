@@ -4,3 +4,4 @@
 /.github/modernize/
 /mongodb-test.properties
 /sqldb.properties
+/demo-logins.properties
