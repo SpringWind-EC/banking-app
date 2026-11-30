@@ -4,6 +4,7 @@ import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Indexes;
 import com.mongodb.client.model.Sorts;
 import com.revature.banking.dao.ActivityLogDAO;
 import com.revature.banking.dao.DataAccessException;
@@ -123,5 +124,11 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
                 document.getLong("customerId"),
                 document.getDate("occurredAt").toInstant(),
                 document.getString("details"));
+    }
+
+    public void ensureIndexes() {
+        activityLogs.createIndex(Indexes.compoundIndex(
+                Indexes.ascending("accountId"),
+                Indexes.descending("occurredAt")));
     }
 }

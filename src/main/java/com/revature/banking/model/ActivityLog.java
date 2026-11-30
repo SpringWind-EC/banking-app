@@ -1,7 +1,6 @@
 package com.revature.banking.model;
 
 import java.time.*;
-import java.util.*;
 
 public class ActivityLog {
 

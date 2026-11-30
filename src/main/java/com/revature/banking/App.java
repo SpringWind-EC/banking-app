@@ -1,24 +1,28 @@
 package com.revature.banking;
 
+import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
+import com.revature.banking.config.AppConfig;
+import com.revature.banking.dao.mongo.MongoAccountNoteDAO;
+import com.revature.banking.dao.mongo.MongoActivityLogDAO;
 import org.bson.Document;
 
-/**
- * Hello world!
- *
- */
 public class App {
     public static void main(String[] args) {
-        System.out.println("Hello World!");
+        // Establish MongoDB connection
+        String uri = AppConfig.loadMongoUri();
 
-        // // Uncomment to test MongoDB connection
-        // try (var client = MongoClients.create(System.getenv("MONGODB_URI"))) {
-        // var database = client.getDatabase("banking_app");
-        // database.runCommand(new Document("ping", 1));
-        // System.out.println("Connected to MongoDB.");
-        // } catch (Exception e) {
-        // System.err.println("Failed to connect to MongoDB: " + e.getMessage());
-        // }
+        try (MongoClient client = MongoClients.create(uri)) {
+            MongoDatabase database = client.getDatabase("banking_app");
+            database.runCommand(new Document("ping", 1));
 
+            MongoAccountNoteDAO noteDAO = new MongoAccountNoteDAO(database);
+            MongoActivityLogDAO activityLogDAO = new MongoActivityLogDAO(database);
+            noteDAO.ensureIndexes();
+            activityLogDAO.ensureIndexes();
+
+            System.out.println("MongoDB is ready. Indexes are in place.");
+        }
     }
 }
