@@ -1,4 +1,4 @@
-package com.revature.banking.dao;
+package com.revature.banking.exception;
 
 public class DataAccessException extends RuntimeException {
     public DataAccessException(String message, Throwable cause) {

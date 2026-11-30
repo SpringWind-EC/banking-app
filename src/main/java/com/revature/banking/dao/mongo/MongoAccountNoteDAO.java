@@ -8,7 +8,7 @@ import com.mongodb.client.model.Indexes;
 import com.mongodb.client.model.Sorts;
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.dao.ActivityLogDAO;
-import com.revature.banking.dao.DataAccessException;
+import com.revature.banking.exception.DataAccessException;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.ActivityLog.Action;

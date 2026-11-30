@@ -17,13 +17,14 @@ import org.junit.Before;
 import org.junit.Test;
 
 import com.revature.banking.dao.AccountNoteDAO;
-import com.revature.banking.dao.DataAccessException;
+import com.revature.banking.exception.DataAccessException;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.NoteSearch;
 import com.revature.banking.model.NoteSearch.TagMatch;
 
 /**
- * Database-free tests of AccountNoteService: validation, tag normalization and delegation,
+ * Database-free tests of AccountNoteService: validation, tag normalization and
+ * delegation,
  * verified against a recording fake DAO.
  */
 public class AccountNoteServiceUnitTest {

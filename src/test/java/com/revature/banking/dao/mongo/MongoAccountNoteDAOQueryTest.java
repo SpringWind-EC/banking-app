@@ -27,14 +27,16 @@ import org.junit.Test;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.revature.banking.MongoTestSupport;
-import com.revature.banking.dao.DataAccessException;
+import com.revature.banking.exception.DataAccessException;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.NoteSearch;
 import com.revature.banking.model.NoteSearch.TagMatch;
 
 /**
- * Tests the query side of MongoAccountNoteDAO (get all, get by tag, search, distinct tags, open flags),
- * index creation and DataAccessException wrapping. The collection is shared, so assertions only look at
+ * Tests the query side of MongoAccountNoteDAO (get all, get by tag, search,
+ * distinct tags, open flags),
+ * index creation and DataAccessException wrapping. The collection is shared, so
+ * assertions only look at
  * notes of the account IDs and unique tags created by each test.
  */
 public class MongoAccountNoteDAOQueryTest {
