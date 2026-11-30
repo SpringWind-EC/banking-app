@@ -16,6 +16,31 @@ import java.util.List;
 public class PostgresCustomerDAO implements CustomerDAO {
 
     @Override
+    public Customer selectFirstCustomer() {
+        List<Customer> customers = selectFirstCustomers(1);
+        return customers.isEmpty() ? null : customers.getFirst();
+    }
+
+    @Override
+    public List<Customer> selectFirstCustomers(int limit) {
+        String query = "SELECT * FROM bankapp.customers ORDER BY customer_id LIMIT ?";
+        List<Customer> customers = new ArrayList<>();
+
+        try (Connection conn = ConnectionUtil.getConnection();
+                PreparedStatement ps = conn.prepareStatement(query)) {
+            ps.setInt(1, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    customers.add(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not load customers from the database.", e);
+        }
+        return customers;
+    }
+
+    @Override
     public Customer selectCustomerById(int customerId) {
         String query = "SELECT * FROM bankapp.customers WHERE customer_id=?";
 
@@ -123,7 +148,7 @@ public class PostgresCustomerDAO implements CustomerDAO {
 
     @Override
     public boolean updateCustomer(Customer customer) {
-        
+
         String query = "UPDATE bankapp.customers SET first_name=?, last_name=?, email=?, phone=?, address=? "
                 + "WHERE customer_id=?";
 
@@ -170,7 +195,6 @@ public class PostgresCustomerDAO implements CustomerDAO {
                 rs.getString("email"),
                 rs.getString("phone"),
                 rs.getString("address"),
-                rs.getTimestamp("created_at").toLocalDateTime()
-        );
+                rs.getTimestamp("created_at").toLocalDateTime());
     }
 }

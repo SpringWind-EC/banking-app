@@ -43,9 +43,24 @@ public class EmployeeService {
     public record WireTransferResult(Transaction transaction, List<String> warnings) {
     }
 
+    public Customer getFirstCustomer(Session session) {
+        session.requireEmployee();
+        Customer customer = customerDAO.selectFirstCustomer();
+        if (customer == null) {
+            throw new RecordNotFoundException("No customers found.");
+        }
+        return customer;
+    }
+
+    public List<Customer> listCustomerExamples(Session session, int limit) {
+        session.requireEmployee();
+        return customerDAO.selectFirstCustomers(limit);
+    }
+
     // US-20: partial match on name, username or email
     public List<Customer> searchCustomers(Session session, String searchText) {
         session.requireEmployee();
+        List<String> searchTerms = List.of(searchText.split("\\s+"));
         return customerDAO.searchCustomers(InputValidator.required(searchText, "Search text"));
     }
 

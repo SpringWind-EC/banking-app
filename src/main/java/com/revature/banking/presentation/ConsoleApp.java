@@ -6,7 +6,6 @@ import com.revature.banking.service.AuthService;
 import com.revature.banking.service.EmployeeService;
 import com.revature.banking.service.Session;
 
-
 public class ConsoleApp {
 
     private final ConsoleIO io;
@@ -15,15 +14,16 @@ public class ConsoleApp {
     private final EmployeeService employeeService;
 
     public ConsoleApp(ConsoleIO io, AuthService authService, AccountService accountService,
-                      EmployeeService employeeService) {
+            EmployeeService employeeService) {
         this.io = io;
         this.authService = authService;
         this.accountService = accountService;
         this.employeeService = employeeService;
+
     }
 
     public void run() {
-        String[] options = {"Customer login", "Register as a new customer", "Employee login", "Exit"};
+        String[] options = { "Customer login", "Register as a new customer", "Employee login", "Exit" };
         System.out.println("Welcome to the Banking App!");
 
         while (true) {
@@ -59,7 +59,8 @@ public class ConsoleApp {
     }
 
     private void register() {
-        System.out.println("Username: 3-50 letters, numbers or _.  Password: 8+ characters with a letter and a number.");
+        System.out
+                .println("Username: 3-50 letters, numbers or _.  Password: 8+ characters with a letter and a number.");
         String username = io.readRequired("Username: ");
         String firstName = io.readRequired("First name: ");
         String lastName = io.readRequired("Last name: ");
