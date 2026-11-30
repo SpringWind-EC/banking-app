@@ -11,6 +11,7 @@ import com.revature.banking.model.Account;
 import com.revature.banking.model.AccountStatus;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.ActivityLog.Action;
+
 import com.revature.banking.model.Customer;
 import com.revature.banking.model.Transaction;
 
@@ -130,22 +131,57 @@ public class EmployeeService {
     }
 
     // US-24: blocks withdrawals and outgoing transfers.
-    public void freezeAccount(Session session, int accountId) {
+    public List<String> freezeAccount(Session session, int accountId) {
         Account account = getAccount(session, accountId);
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new ValidationException("Only an ACTIVE account can be frozen. Account " + accountId
                     + " is " + account.getStatus() + ".");
         }
-        accountDAO.updateAccountStatus(accountId, AccountStatus.FROZEN);
+        if (!accountDAO.updateAccountStatusIfCurrent(accountId, AccountStatus.ACTIVE, AccountStatus.FROZEN)) {
+            throw new BankException("Could not freeze account " + accountId + ". Refresh its status and try again.");
+        }
+
+        List<String> warnings = new ArrayList<>();
+        logAccountStatusChange(new ActivityLog(
+                (long) session.getUserId(), Action.FREEZING, (long) accountId,
+                null, Instant.now(), "Account frozen"), warnings);
+        return List.copyOf(warnings);
     }
 
     // US-25: unfreeze after review.
-    public void unfreezeAccount(Session session, int accountId, String reason) {
+    public List<String> unfreezeAccount(Session session, int accountId, String reason) {
         Account account = getAccount(session, accountId);
-        InputValidator.required(reason, "The outcome of the review");
+        String reviewOutcome = InputValidator.required(
+                reason == null ? null : reason.strip(), "The outcome of the review");
         if (account.getStatus() != AccountStatus.FROZEN) {
             throw new ValidationException("Account " + accountId + " is not frozen.");
         }
-        accountDAO.updateAccountStatus(accountId, AccountStatus.ACTIVE);
+        if (!accountDAO.updateAccountStatusIfCurrent(accountId, AccountStatus.FROZEN, AccountStatus.ACTIVE)) {
+            throw new BankException("Could not unfreeze account " + accountId + ". Refresh its status and try again.");
+        }
+
+        int employeeId = session.getUserId();
+        Instant occurredAt = Instant.now();
+        List<String> warnings = new ArrayList<>();
+        try {
+            accountNoteService.createAccountNote(accountId, employeeId, reviewOutcome,
+                    occurredAt, null, List.of("unfreeze"));
+        } catch (DataAccessException e) {
+            warnings.add("Could not confirm the review note and its note-creation audit. "
+                    + "Check the account notes before re-entering the note.");
+        }
+
+        logAccountStatusChange(new ActivityLog(
+                (long) employeeId, Action.UNFREEZING, (long) accountId,
+                null, occurredAt, "Account unfrozen after review: " + reviewOutcome), warnings);
+        return List.copyOf(warnings);
+    }
+
+    private void logAccountStatusChange(ActivityLog log, List<String> warnings) {
+        try {
+            activityLogService.createActivityLog(log);
+        } catch (DataAccessException e) {
+            warnings.add("Could not confirm the account status activity log.");
+        }
     }
 }

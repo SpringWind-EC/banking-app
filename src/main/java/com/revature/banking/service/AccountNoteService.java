@@ -3,9 +3,6 @@ package com.revature.banking.service;
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.NoteSearch;
-import com.revature.banking.exception.DataAccessException;
-import com.revature.banking.model.ActivityLog;
-import com.revature.banking.model.ActivityLog.Action;
 
 import java.time.Instant;
 import java.util.*;

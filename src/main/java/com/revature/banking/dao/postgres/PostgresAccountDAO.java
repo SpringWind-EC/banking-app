@@ -109,6 +109,21 @@ public class PostgresAccountDAO implements AccountDAO {
         }
     }
 
+    @Override
+    public boolean updateAccountStatusIfCurrent(int accountId, AccountStatus currentStatus, AccountStatus newStatus) {
+        String query = "UPDATE bankapp.accounts SET status=? WHERE account_id=? AND status=?";
+
+        try (Connection conn = ConnectionUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(query)) {
+            ps.setString(1, newStatus.name());
+            ps.setInt(2, accountId);
+            ps.setString(3, currentStatus.name());
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not change the account status.", e);
+        }
+    }
+
     private Account mapRow(ResultSet rs) throws SQLException {
         return new Account(
                 rs.getInt("account_id"),

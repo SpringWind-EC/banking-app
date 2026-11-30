@@ -8,6 +8,7 @@ import com.revature.banking.service.EmployeeService;
 import com.revature.banking.service.Session;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public class EmployeeMenu {
 
@@ -90,7 +91,7 @@ public class EmployeeMenu {
         Transaction t = result.transaction();
         io.success("Wire transfer complete (transaction #" + t.getTransactionId()
                 + "). New balance of #" + fromId + ": " + ConsoleIO.money(t.getBalanceAfter()));
-        result.warnings().forEach(warning -> System.out.println("  [WARNING] " + warning));
+        printWarnings(result.warnings());
     }
 
     // US-24
@@ -100,15 +101,21 @@ public class EmployeeMenu {
             System.out.println("  Nothing was changed.");
             return;
         }
-        employeeService.freezeAccount(session, accountId);
+        List<String> warnings = employeeService.freezeAccount(session, accountId);
         io.success("Account #" + accountId + " is now FROZEN.");
+        printWarnings(warnings);
     }
 
     // US-25
     private void unfreeze() {
         int accountId = io.readInt("Account # to unfreeze: ");
         String reason = io.readRequired("Outcome of the review (required): ");
-        employeeService.unfreezeAccount(session, accountId, reason);
+        List<String> warnings = employeeService.unfreezeAccount(session, accountId, reason);
         io.success("Account #" + accountId + " is ACTIVE again.");
+        printWarnings(warnings);
+    }
+
+    private void printWarnings(List<String> warnings) {
+        warnings.forEach(warning -> System.out.println("  [WARNING] " + warning));
     }
 }

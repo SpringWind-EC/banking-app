@@ -13,4 +13,5 @@ public interface AccountDAO {
 
     public boolean insertAccount(Account account);
     public boolean updateAccountStatus(int accountId, AccountStatus status);
+    public boolean updateAccountStatusIfCurrent(int accountId, AccountStatus currentStatus, AccountStatus newStatus);
 }
