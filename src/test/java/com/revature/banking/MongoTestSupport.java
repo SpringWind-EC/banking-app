@@ -112,6 +112,9 @@ public final class MongoTestSupport implements AutoCloseable {
     public void cleanUp() {
         if (!accountIds.isEmpty()) {
             accountNotes().deleteMany(Filters.in("accountId", accountIds));
+            // Creating a note also writes a CREATING_NOTES activity log for its account.
+            activityLogs().deleteMany(Filters.and(Filters.in("accountId", accountIds),
+                    Filters.eq("actionType", "CREATING_NOTES")));
             accountIds.clear();
         }
         if (!employeeIds.isEmpty()) {
