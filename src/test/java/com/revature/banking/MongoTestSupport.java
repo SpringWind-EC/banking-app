@@ -31,6 +31,7 @@ public final class MongoTestSupport implements AutoCloseable {
     private final MongoClient client;
     private final MongoDatabase database;
     private final Set<Long> accountIds = new LinkedHashSet<>();
+    private final Set<Long> employeeIds = new LinkedHashSet<>();
 
     public MongoTestSupport() {
         client = MongoClients.create(resolveUri());
@@ -89,10 +90,33 @@ public final class MongoTestSupport implements AutoCloseable {
         return accountNotes().countDocuments(Filters.eq("accountId", accountId));
     }
 
+    public MongoCollection<Document> activityLogs() {
+        return database.getCollection("activityLogs");
+    }
+
+    /**
+     * A random employee ID, registered for cleanup. Every activity log written by a test must use
+     * an ID handed out here, since {@link #cleanUp()} removes logs by employee ID.
+     */
+    public long newEmployeeId() {
+        long id = ThreadLocalRandom.current().nextLong(1_000_000_000_000L, 9_000_000_000_000L);
+        employeeIds.add(id);
+        activityLogs().deleteMany(Filters.eq("employeeId", id));
+        return id;
+    }
+
+    public long countLogs(long employeeId) {
+        return activityLogs().countDocuments(Filters.eq("employeeId", employeeId));
+    }
+
     public void cleanUp() {
         if (!accountIds.isEmpty()) {
             accountNotes().deleteMany(Filters.in("accountId", accountIds));
             accountIds.clear();
+        }
+        if (!employeeIds.isEmpty()) {
+            activityLogs().deleteMany(Filters.in("employeeId", employeeIds));
+            employeeIds.clear();
         }
     }
 
