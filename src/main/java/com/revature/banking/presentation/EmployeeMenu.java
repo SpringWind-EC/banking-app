@@ -49,7 +49,7 @@ public class EmployeeMenu {
                     case 5 -> freeze();
                     case 6 -> unfreeze();
                     case 7 -> io.printAccounts(employeeService.getFrozenAccounts(session));
-                    case 8 -> addAccountNote();
+                    case 8 -> noteAction.addAccountNote(io, session);
                     case 9 -> noteAction.listOpenFlags(io, session);
                     case 10 -> noteAction.viewAccountNotes(io, session);
                     case 11 -> activityLogAction.viewActivityLogs(io, session);
@@ -122,10 +122,6 @@ public class EmployeeMenu {
         List<String> warnings = employeeService.unfreezeAccount(session, accountId, reason);
         io.success("Account #" + accountId + " is ACTIVE again.");
         printWarnings(warnings);
-    }
-
-    private void addAccountNote() {
-        noteAction.addAccountNote(io, session);
     }
 
     private void printWarnings(List<String> warnings) {

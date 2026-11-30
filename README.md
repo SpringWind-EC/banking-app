@@ -33,7 +33,7 @@ Run the console from the repository root.
 mvn -q compile exec:java
 ```
 
-Choose **Employee login**, then **Create an account note or flag**. Choose the note type and select from the numbered account list. Use **Search by customer** to narrow the choices. Select a transaction from that account’s history or choose **No linked transaction**. The console skips that selection if there is no history. Select or deselect existing tags by number, or add a custom tag. A suspicious-activity flag automatically gets the `suspicious-activity` tag. The signed-in employee is shown and recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
+Choose **Employee login**, then **Create an account note or flag**. Choose the note type and select from the numbered account list. Select a transaction from that account’s history or choose **No linked transaction**. The console skips that selection if there is no history. Select or deselect existing tags by number, or add a custom tag. A suspicious-activity flag automatically gets the `suspicious-activity` tag. The signed-in employee is shown and recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
 
 Choose **List accounts with open flags** to see the current PostgreSQL account records for open suspicious-activity flags. Add a new note tagged `resolved` when a review clears a flag.
 
