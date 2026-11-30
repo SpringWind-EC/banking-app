@@ -2,15 +2,17 @@ package com.revature.banking.service;
 
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.model.AccountNote;
-import java.time.Instant;
-import java.util.*;
+import com.revature.banking.model.NoteSearch;
 
-import com.revature.banking.dao.AccountNoteDAO;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public class AccountNoteService {
-
-    private static final Set<String> CATEGORIES = Set.of(
-            "GENERAL", "CUSTOMER_CONTACT", "WIRE_TRANSFER", "SUSPICIOUS_ACTIVITY");
 
     private final AccountNoteDAO accountNoteDAO;
 
@@ -18,7 +20,7 @@ public class AccountNoteService {
         this.accountNoteDAO = accountNoteDAO;
     }
 
-    public String createAccountNote(long accountId, long employeeId, String category,
+    public String createAccountNote(long accountId, long employeeId,
             String text, Instant createdAt, Long relatedTransactionId,
             List<String> tags) {
 
@@ -28,28 +30,23 @@ public class AccountNoteService {
         if (employeeId <= 0) {
             throw new IllegalArgumentException("Invalid employee ID: " + employeeId);
         }
-        if (category == null || !CATEGORIES.contains(category)) {
-            throw new IllegalArgumentException("Invalid category: " + category);
-        }
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Text cannot be null or empty");
         }
         if (createdAt == null) {
             throw new IllegalArgumentException("CreatedAt cannot be null");
         }
-        if ("WIRE_TRANSFER".equals(category) && relatedTransactionId == null) {
-            throw new IllegalArgumentException("Related transaction ID cannot be null for wire transfer notes");
+        if (tags == null || tags.isEmpty()) {
+            throw new IllegalArgumentException("At least one tag is required");
         }
 
-        boolean flag = "SUSPICIOUS_ACTIVITY".equals(category);
-
-        List<String> tagList = tags != null ? new ArrayList<>(tags) : new ArrayList<>();
-
-        AccountNote note = new AccountNote(accountId, employeeId, category, text, createdAt, relatedTransactionId,
-                tagList, flag);
-
+        AccountNote note = new AccountNote(accountId, employeeId, text, createdAt, relatedTransactionId,
+                normalizeTags(tags));
         return accountNoteDAO.createAccountNote(note);
+    }
 
+    public List<AccountNote> getAccountNotes() {
+        return accountNoteDAO.getAccountNote();
     }
 
     public List<AccountNote> getAccountNotesByAccountId(long accountId) {
@@ -57,5 +54,58 @@ public class AccountNoteService {
             throw new IllegalArgumentException("Invalid account ID: " + accountId);
         }
         return accountNoteDAO.getAccountNoteById(accountId);
+    }
+
+    public List<AccountNote> getAccountNotesByTag(String... tags) {
+        if (tags == null || tags.length == 0) {
+            return List.of();
+        }
+
+        List<String> normalizedTags = normalizeTags(Arrays.asList(tags));
+        return accountNoteDAO.getAccountNoteByTag(normalizedTags.toArray(String[]::new));
+    }
+
+    public List<AccountNote> searchAccountNotes(NoteSearch search) {
+        List<String> normalizedTags = normalizeTags(search.tags());
+        NoteSearch normalizedSearch = new NoteSearch(
+                search.accountId(),
+                search.employeeId(),
+                search.fromInclusive(),
+                search.toExclusive(),
+                normalizedTags,
+                search.match());
+
+        return accountNoteDAO.searchNotes(normalizedSearch);
+    }
+
+    public List<String> findDistinctTags() {
+        return accountNoteDAO.findDistinctTags();
+    }
+
+    public List<Long> findOpenFlag() {
+        return accountNoteDAO.findOpenFlag();
+    }
+
+    private static List<String> normalizeTags(List<String> tags) {
+        Set<String> normalizedTags = new LinkedHashSet<>();
+
+        for (String tag : tags) {
+            if (tag == null) {
+                throw new IllegalArgumentException("Tag must contain a letter or number");
+            }
+
+            String normalized = tag.strip()
+                    .toLowerCase(Locale.ROOT)
+                    .replaceAll("[^\\p{L}\\p{N}]+", "-")
+                    .replaceAll("^-|-$", "");
+
+            if (normalized.isEmpty()) {
+                throw new IllegalArgumentException("Tag must contain a letter or number");
+            }
+
+            normalizedTags.add(normalized);
+        }
+
+        return new ArrayList<>(normalizedTags);
     }
 }

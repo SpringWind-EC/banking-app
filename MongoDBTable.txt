@@ -1,15 +1,15 @@
-accountNote
+accountNotes
 | Field | BSON type | Required |
 |---|---|---|
 | `_id` | ObjectId | Yes |
 | `accountId` | Int64 | Yes.|
 | `employeeId` | Int64 | Yes. |
-| `category` | String | Yes |
 | `text` | String | Yes |
 | `createdAt` | Date | Yes |
-| `relatedTransactionId` | Int64 | For wire transfer notes. Optional otherwise |
-| `tags` | Array of strings | No |
-| `flag` | boolean | yes |
+| `relatedTransactionId` | Int64 | Optional |
+| `tags` | Array of strings | Yes, at least one |
+
+The `suspicious-activity` tag flags a note.
 
 activity_logs
 | Field | BSON type | Required |

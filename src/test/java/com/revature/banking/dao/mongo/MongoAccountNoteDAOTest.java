@@ -11,7 +11,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -28,10 +27,13 @@ import org.junit.Test;
 import com.mongodb.client.model.Filters;
 import com.revature.banking.MongoTestSupport;
 import com.revature.banking.model.AccountNote;
+import com.revature.banking.model.NoteSearch;
+import com.revature.banking.model.NoteSearch.TagMatch;
 
 /**
- * Tests MongoAccountNoteDAO (createAccountNote and getAccountNoteById) against the real
- * MongoDB Atlas cluster configured through MONGODB_URI.
+ * Tests MongoAccountNoteDAO create and get-by-account-id behavior, plus per-tag, search,
+ * distinct-tag and open-flag basics, against the real MongoDB Atlas cluster configured through
+ * MONGODB_URI. Detailed query behavior is in MongoAccountNoteDAOQueryTest.
  */
 public class MongoAccountNoteDAOTest {
 
@@ -66,7 +68,7 @@ public class MongoAccountNoteDAOTest {
     }
 
     private AccountNote note(long account, String text, Instant createdAt) {
-        return new AccountNote(account, 7L, "GENERAL", text, createdAt, null, Collections.emptyList(), false);
+        return new AccountNote(account, 7L, text, createdAt, null, List.of("general"));
     }
 
     private Document stored(String hexId) {
@@ -86,18 +88,18 @@ public class MongoAccountNoteDAOTest {
 
     @Test
     public void createStoresAllFields() {
-        String id = dao.createAccountNote(new AccountNote(accountId, 9L, "WIRE_TRANSFER", "all fields", NOW,
-                321L, Arrays.asList("wire", "urgent"), true));
+        String id = dao.createAccountNote(new AccountNote(accountId, 9L, "all fields", NOW,
+                321L, List.of("wire-transfer", "suspicious-activity")));
 
         Document doc = stored(id);
         assertEquals(Long.valueOf(accountId), doc.getLong("accountId"));
         assertEquals(Long.valueOf(9L), doc.getLong("employeeId"));
-        assertEquals("WIRE_TRANSFER", doc.getString("category"));
+        assertFalse(doc.containsKey("category"));
         assertEquals("all fields", doc.getString("text"));
         assertEquals(Date.from(NOW), doc.getDate("createdAt"));
         assertEquals(Long.valueOf(321L), doc.getLong("relatedTransactionId"));
-        assertEquals(Arrays.asList("wire", "urgent"), doc.getList("tags", String.class));
-        assertEquals(Boolean.TRUE, doc.getBoolean("flag"));
+        assertEquals(List.of("wire-transfer", "suspicious-activity"), doc.getList("tags", String.class));
+        assertFalse(doc.containsKey("flag"));
     }
 
     @Test
@@ -107,21 +109,17 @@ public class MongoAccountNoteDAOTest {
         assertFalse(stored(id).containsKey("relatedTransactionId"));
     }
 
-    @Test
-    public void createStoresEmptyTagsAsEmptyArray() {
-        String id = dao.createAccountNote(note(accountId, "no tags", NOW));
-
-        assertEquals(Collections.emptyList(), stored(id).getList("tags", String.class));
+    @Test(expected = IllegalArgumentException.class)
+    public void createRejectsMissingTags() {
+        dao.createAccountNote(new AccountNote(accountId, 7L, "no tags", NOW, null, List.of()));
     }
 
-    @Test
-    public void createWithNullTagsViaSetterStoresEmptyArray() {
+    @Test(expected = IllegalArgumentException.class)
+    public void createRejectsTagsClearedViaSetter() {
         AccountNote note = note(accountId, "null tags", NOW);
         note.setTags(null);
 
-        String id = dao.createAccountNote(note);
-
-        assertEquals(Collections.emptyList(), stored(id).getList("tags", String.class));
+        dao.createAccountNote(note);
     }
 
     @Test
@@ -160,6 +158,45 @@ public class MongoAccountNoteDAOTest {
         assertEquals(Date.from(Instant.parse("2026-11-24T19:00:00.123Z")), stored(id).getDate("createdAt"));
     }
 
+    @Test
+    public void createStoresOnlyTheExpectedFields() {
+        Document withTransaction = stored(dao.createAccountNote(new AccountNote(accountId, 9L, "t", NOW,
+                321L, List.of("general"))));
+        Document without = stored(dao.createAccountNote(note(accountId, "t", NOW)));
+
+        assertEquals(Set.of("_id", "accountId", "employeeId", "text", "createdAt", "tags", "relatedTransactionId"),
+                withTransaction.keySet());
+        assertEquals(Set.of("_id", "accountId", "employeeId", "text", "createdAt", "tags"), without.keySet());
+    }
+
+    @Test
+    public void createStoresTagsExactlyAsGivenWithoutNormalizing() {
+        String id = dao.createAccountNote(new AccountNote(accountId, 7L, "raw", NOW, null,
+                List.of("Mixed Case", "dup", "dup")));
+
+        assertEquals(List.of("Mixed Case", "dup", "dup"), stored(id).getList("tags", String.class));
+    }
+
+    @Test
+    public void createStoresSnapshotOfNoteTagsTakenAtConstruction() {
+        List<String> tags = new ArrayList<>(List.of("a"));
+        AccountNote note = new AccountNote(accountId, 7L, "snapshot", NOW, null, tags);
+        tags.add("b");
+
+        assertEquals(List.of("a"), stored(dao.createAccountNote(note)).getList("tags", String.class));
+    }
+
+    @Test
+    public void createRejectedNoteIsNotStored() {
+        try {
+            dao.createAccountNote(new AccountNote(accountId, 7L, "no tags", NOW, null, List.of()));
+        } catch (IllegalArgumentException expected) {
+            assertEquals("At least one tag is required", expected.getMessage());
+        }
+
+        assertEquals(0, mongo.countNotes(accountId));
+    }
+
     @Test(expected = NullPointerException.class)
     public void createRejectsNullNote() {
         dao.createAccountNote(null);
@@ -175,8 +212,8 @@ public class MongoAccountNoteDAOTest {
     @Test
     public void getReturnsAllFieldsOfSavedNote() {
         Instant createdAt = NOW.minusSeconds(60);
-        dao.createAccountNote(new AccountNote(accountId, 7L, "WIRE_TRANSFER", "Wire follow-up", createdAt,
-                555L, Arrays.asList("wire", "urgent"), true));
+        dao.createAccountNote(new AccountNote(accountId, 7L, "Wire follow-up", createdAt,
+                555L, List.of("wire-transfer", "suspicious-activity")));
 
         List<AccountNote> notes = dao.getAccountNoteById(accountId);
 
@@ -184,11 +221,10 @@ public class MongoAccountNoteDAOTest {
         AccountNote found = notes.get(0);
         assertEquals(accountId, found.getAccountId());
         assertEquals(7L, found.getEmployeeId());
-        assertEquals("WIRE_TRANSFER", found.getCategory());
         assertEquals("Wire follow-up", found.getText());
         assertEquals(createdAt, found.getCreatedAt());
         assertEquals(Long.valueOf(555L), found.getRelatedTransactionId());
-        assertEquals(Arrays.asList("wire", "urgent"), found.getTags());
+        assertEquals(List.of("wire-transfer", "suspicious-activity"), found.getTags());
         assertTrue(found.isFlag());
     }
 
@@ -203,30 +239,73 @@ public class MongoAccountNoteDAOTest {
     }
 
     @Test
-    public void getReturnsEmptyTagsWhenDocumentHasNoTagsField() {
-        mongo.accountNotes().insertOne(new Document("accountId", accountId)
-                .append("employeeId", 7L)
-                .append("category", "GENERAL")
-                .append("text", "legacy note without tags")
-                .append("createdAt", Date.from(NOW)));
+    public void getByTagMatchesNotesWithAnyRequestedTagNewestFirst() {
+        String reviewTag = "review-" + accountId;
+        String followUpTag = "follow-up-" + accountId;
+        dao.createAccountNote(new AccountNote(accountId, 7L, "review and follow-up", NOW, null,
+                List.of(reviewTag, followUpTag)));
+        dao.createAccountNote(new AccountNote(otherAccountId, 7L, "review only", NOW.minusSeconds(1), null,
+                List.of(reviewTag)));
 
-        List<AccountNote> notes = dao.getAccountNoteById(accountId);
-
-        assertEquals(1, notes.size());
-        assertTrue(notes.get(0).getTags().isEmpty());
-        assertFalse(notes.get(0).isFlag());
+        assertEquals(List.of(accountId, otherAccountId), dao.getAccountNoteByTag(reviewTag, followUpTag)
+                .stream().map(AccountNote::getAccountId).toList());
+        assertEquals(List.of(accountId), dao.getAccountNoteByTag(followUpTag)
+                .stream().map(AccountNote::getAccountId).toList());
     }
 
     @Test
-    public void getTreatsMissingFlagAsFalse() {
-        mongo.accountNotes().insertOne(new Document("accountId", accountId)
-                .append("employeeId", 7L)
-                .append("category", "SUSPICIOUS_ACTIVITY")
-                .append("text", "no flag field")
-                .append("createdAt", Date.from(NOW))
-                .append("tags", Collections.emptyList()));
+    public void searchAllRequiresEveryTagAndKeepsStoredTags() {
+        String reviewTag = "review-" + accountId;
+        String followUpTag = "follow-up-" + accountId;
+        List<String> tags = List.of(reviewTag, followUpTag);
+        dao.createAccountNote(new AccountNote(accountId, 7L, "review and follow-up", NOW, null, tags));
+        dao.createAccountNote(new AccountNote(otherAccountId, 7L, "review only", NOW.minusSeconds(1), null,
+                List.of(reviewTag)));
 
-        assertFalse(dao.getAccountNoteById(accountId).get(0).isFlag());
+        List<AccountNote> notes = dao.searchNotes(new NoteSearch(null, null, null, null, tags, TagMatch.ALL));
+
+        assertEquals(1, notes.size());
+        assertEquals(accountId, notes.get(0).getAccountId());
+        assertEquals(tags, notes.get(0).getTags());
+    }
+
+    @Test
+    public void distinctTagsListEachTagOnce() {
+        String reviewTag = "review-" + accountId;
+        String followUpTag = "follow-up-" + accountId;
+        dao.createAccountNote(new AccountNote(accountId, 7L, "one", NOW, null, List.of(reviewTag, followUpTag)));
+        dao.createAccountNote(new AccountNote(otherAccountId, 7L, "two", NOW, null, List.of(reviewTag)));
+
+        List<String> distinctTags = dao.findDistinctTags();
+
+        assertTrue(distinctTags.containsAll(List.of(reviewTag, followUpTag)));
+        assertEquals(1L, distinctTags.stream().filter(reviewTag::equals).count());
+    }
+
+    @Test
+    public void openFlagListsAnAccountOnceEvenWithRepeatedFlags() {
+        List<String> suspiciousTags = List.of("suspicious-activity");
+        dao.createAccountNote(new AccountNote(accountId, 7L, "first flag", NOW.minusSeconds(3), null,
+                suspiciousTags));
+        dao.createAccountNote(new AccountNote(accountId, 7L, "second flag", NOW.minusSeconds(2), null,
+                suspiciousTags));
+
+        assertEquals(1L, dao.findOpenFlag().stream().filter(id -> id == accountId).count());
+    }
+
+    @Test
+    public void openFlagClosesOnResolutionAndReopensOnNewerFlag() {
+        List<String> suspiciousTags = List.of("suspicious-activity");
+        dao.createAccountNote(new AccountNote(accountId, 7L, "flag", NOW.minusSeconds(3), null, suspiciousTags));
+        dao.createAccountNote(new AccountNote(accountId, 7L, "resolved", NOW.minusSeconds(1), null,
+                List.of("resolved")));
+        dao.createAccountNote(new AccountNote(otherAccountId, 7L, "other account flag", NOW, null, suspiciousTags));
+        List<Long> afterResolution = dao.findOpenFlag();
+        assertFalse(afterResolution.contains(accountId));
+        assertTrue(afterResolution.contains(otherAccountId));
+
+        dao.createAccountNote(new AccountNote(accountId, 7L, "reopened", NOW, null, suspiciousTags));
+        assertTrue(dao.findOpenFlag().contains(accountId));
     }
 
     @Test
@@ -279,11 +358,9 @@ public class MongoAccountNoteDAOTest {
         for (int i = 0; i < 150; i++) {
             documents.add(new Document("accountId", accountId)
                     .append("employeeId", 7L)
-                    .append("category", "GENERAL")
                     .append("text", "note " + i)
                     .append("createdAt", Date.from(NOW.minusSeconds(i)))
-                    .append("tags", Collections.emptyList())
-                    .append("flag", false));
+                    .append("tags", List.of("general")));
         }
         mongo.accountNotes().insertMany(documents);
 
@@ -319,10 +396,24 @@ public class MongoAccountNoteDAOTest {
     }
 
     @Test
-    public void getReturnsReadableTagsAfterRoundTrip() {
-        dao.createAccountNote(new AccountNote(accountId, 7L, "GENERAL", "tags", NOW, null,
-                Arrays.asList("dup", "dup", "", "UPPER"), false));
+    public void getReadsNoteWithoutTagsFieldAsEmptyTagList() {
+        mongo.accountNotes().insertOne(new Document("accountId", accountId)
+                .append("employeeId", 7L)
+                .append("text", "legacy")
+                .append("createdAt", Date.from(NOW)));
 
-        assertEquals(Arrays.asList("dup", "dup", "", "UPPER"), dao.getAccountNoteById(accountId).get(0).getTags());
+        AccountNote found = dao.getAccountNoteById(accountId).get(0);
+
+        assertTrue(found.getTags().isEmpty());
+        assertFalse(found.isFlag());
+        assertNull(found.getRelatedTransactionId());
+    }
+
+    @Test
+    public void getReturnsReadableTagsAfterRoundTrip() {
+        dao.createAccountNote(new AccountNote(accountId, 7L, "tags", NOW, null,
+                List.of("customer-request", "fraud-review")));
+
+        assertEquals(List.of("customer-request", "fraud-review"), dao.getAccountNoteById(accountId).get(0).getTags());
     }
 }

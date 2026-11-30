@@ -4,16 +4,25 @@ import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Indexes;
 import com.mongodb.client.model.Sorts;
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.dao.DataAccessException;
 import com.revature.banking.model.AccountNote;
+import com.revature.banking.model.NoteSearch;
+import com.revature.banking.model.NoteSearch.TagMatch;
 import org.bson.Document;
 import org.bson.conversions.Bson;
-import com.mongodb.client.model.Filters;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.revature.banking.model.AccountNote.SUSPICIOUS_ACTIVITY_TAG;
 
 public class MongoAccountNoteDAO implements AccountNoteDAO {
 
@@ -25,20 +34,19 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
 
     @Override
     public String createAccountNote(AccountNote accountNote) {
-        // Implementation for creating an account note in MongoDB
+        List<String> tags = accountNote.getTags();
+        if (tags.isEmpty()) {
+            throw new IllegalArgumentException("At least one tag is required");
+        }
+
         Document document = new Document("accountId", accountNote.getAccountId())
                 .append("employeeId", accountNote.getEmployeeId())
-                .append("category", accountNote.getCategory())
                 .append("text", accountNote.getText())
                 .append("createdAt", accountNote.getCreatedAt())
-                .append("flag", accountNote.isFlag());
+                .append("tags", tags);
 
         if (accountNote.getRelatedTransactionId() != null) {
             document.append("relatedTransactionId", accountNote.getRelatedTransactionId());
-        }
-
-        if (accountNote.getTags() != null) {
-            document.append("tags", accountNote.getTags());
         }
 
         try {
@@ -48,6 +56,16 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
             throw new DataAccessException("Failed to create account note", e);
         }
 
+    }
+
+    @Override
+    public List<AccountNote> getAccountNote() {
+        try {
+            return accountNotes.find().sort(Sorts.descending("createdAt"))
+                    .map(this::documentToAccountNote).into(new ArrayList<>());
+        } catch (MongoException e) {
+            throw new DataAccessException("Failed to retrieve account notes", e);
+        }
     }
 
     @Override
@@ -61,17 +79,98 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     }
 
     private AccountNote documentToAccountNote(Document document) {
-
-        List<String> tags = document.getList("tags", String.class);
-
         return new AccountNote(
                 document.getLong("accountId"),
                 document.getLong("employeeId"),
-                document.getString("category"),
                 document.getString("text"),
                 document.getDate("createdAt").toInstant(),
                 document.getLong("relatedTransactionId"),
-                tags == null ? List.of() : tags,
-                Boolean.TRUE.equals(document.getBoolean("flag")));
+                document.getList("tags", String.class, List.of()));
+    }
+
+    @Override
+    public List<AccountNote> getAccountNoteByTag(String... tags) {
+        if (tags.length == 0) {
+            return List.of();
+        }
+        return searchNotes(new NoteSearch(null, null, null, null, List.of(tags), TagMatch.ANY));
+    }
+
+    @Override
+    public List<AccountNote> searchNotes(NoteSearch search) {
+        List<Bson> filters = new ArrayList<>();
+
+        if (search.accountId() != null) {
+            filters.add(Filters.eq("accountId", search.accountId()));
+        }
+        if (search.employeeId() != null) {
+            filters.add(Filters.eq("employeeId", search.employeeId()));
+        }
+        if (search.fromInclusive() != null) {
+            filters.add(Filters.gte("createdAt", Date.from(search.fromInclusive())));
+        }
+        if (search.toExclusive() != null) {
+            filters.add(Filters.lt("createdAt", Date.from(search.toExclusive())));
+        }
+        if (!search.tags().isEmpty()) {
+            filters.add(search.match() == TagMatch.ALL
+                    ? Filters.all("tags", search.tags())
+                    : Filters.in("tags", search.tags()));
+        }
+
+        Bson query = filters.isEmpty() ? new Document() : Filters.and(filters);
+        try {
+            return accountNotes.find(query)
+                    .sort(Sorts.descending("createdAt"))
+                    .map(this::documentToAccountNote)
+                    .into(new ArrayList<>());
+        } catch (MongoException e) {
+            throw new DataAccessException("Failed to search account notes", e);
+        }
+    }
+
+    @Override
+    public List<String> findDistinctTags() {
+        try {
+            List<String> tags = accountNotes.distinct("tags", String.class).into(new ArrayList<>());
+            tags.removeIf(tag -> tag == null || tag.isBlank());
+            tags.sort(String::compareTo);
+            return tags;
+        } catch (MongoException e) {
+            throw new DataAccessException("Failed to list note tags", e);
+        }
+    }
+
+    @Override
+    public List<Long> findOpenFlag() {
+        List<AccountNote> notes = getAccountNoteByTag(SUSPICIOUS_ACTIVITY_TAG, "resolved");
+        Map<Long, Instant> latestFlags = new LinkedHashMap<>();
+        Map<Long, Instant> latestResolutions = new HashMap<>();
+
+        for (AccountNote note : notes) {
+            long accountId = note.getAccountId();
+            Instant createdAt = note.getCreatedAt();
+
+            if (note.isFlag()) {
+                latestFlags.putIfAbsent(accountId, createdAt);
+            }
+            if (note.getTags().contains("resolved")) {
+                latestResolutions.putIfAbsent(accountId, createdAt);
+            }
+        }
+
+        List<Long> openAccounts = new ArrayList<>();
+        for (Map.Entry<Long, Instant> flag : latestFlags.entrySet()) {
+            Instant resolvedAt = latestResolutions.get(flag.getKey());
+            if (resolvedAt == null || !resolvedAt.isAfter(flag.getValue())) {
+                openAccounts.add(flag.getKey());
+            }
+        }
+
+        return openAccounts;
+    }
+
+    public void ensureIndexes() {
+        accountNotes.createIndex(Indexes.ascending("tags"));
     }
 }

@@ -5,27 +5,25 @@ import java.time.*;
 
 public class AccountNote {
 
+    public static final String SUSPICIOUS_ACTIVITY_TAG = "suspicious-activity";
+
     long accountId;
     long employeeId;
-    String category;
     String text;
     Instant createdAt;
     Long relatedTransactionId;
     List<String> tags;
-    boolean flag;
 
-    public AccountNote(long accountId, long employeeId, String category,
+    public AccountNote(long accountId, long employeeId,
             String text, Instant createdAt, Long relatedTransactionId,
-            List<String> tags, boolean flag) {
+            List<String> tags) {
 
         this.accountId = accountId;
         this.employeeId = employeeId;
-        this.category = category;
         this.text = text;
         this.createdAt = createdAt;
         this.relatedTransactionId = relatedTransactionId;
         this.tags = new ArrayList<>(tags);
-        this.flag = flag;
     }
 
     public long getAccountId() {
@@ -42,14 +40,6 @@ public class AccountNote {
 
     public void setEmployeeId(long employeeId) {
         this.employeeId = employeeId;
-    }
-
-    public String getCategory() {
-        return category;
-    }
-
-    public void setCategory(String category) {
-        this.category = category;
     }
 
     public String getText() {
@@ -85,10 +75,6 @@ public class AccountNote {
     }
 
     public boolean isFlag() {
-        return flag;
-    }
-
-    public void setFlag(boolean flag) {
-        this.flag = flag;
+        return tags.contains(SUSPICIOUS_ACTIVITY_TAG);
     }
 }
