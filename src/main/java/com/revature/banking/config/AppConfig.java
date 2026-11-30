@@ -1,5 +1,5 @@
 package com.revature.banking.config;
 
-public final class AppConfig {
+public class AppConfig {
 
 }
