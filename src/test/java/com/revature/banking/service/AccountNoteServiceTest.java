@@ -1,12 +1,12 @@
 package com.revature.banking.service;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -19,11 +19,11 @@ import java.util.stream.Collectors;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.model.Filters;
 import com.revature.banking.MongoTestSupport;
@@ -52,24 +52,24 @@ public class AccountNoteServiceTest {
     private long accountId;
     private long otherAccountId;
 
-    @BeforeClass
+    @BeforeAll
     public static void connect() {
         mongo = new MongoTestSupport();
     }
 
-    @AfterClass
+    @AfterAll
     public static void disconnect() {
         mongo.close();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         service = new AccountNoteService(new MongoAccountNoteDAO(mongo.database()));
         accountId = mongo.newAccountId();
         otherAccountId = mongo.newAccountId();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mongo.cleanUp();
     }
@@ -89,7 +89,7 @@ public class AccountNoteServiceTest {
         } catch (IllegalArgumentException e) {
             assertEquals(expectedMessage, e.getMessage());
         }
-        assertEquals("Nothing may be stored for rejected input", 0, mongo.countNotes(accountId));
+        assertEquals(0, mongo.countNotes(accountId), "Nothing may be stored for rejected input");
     }
 
     /** Keeps only notes belonging to this test's accounts, in the order returned. */

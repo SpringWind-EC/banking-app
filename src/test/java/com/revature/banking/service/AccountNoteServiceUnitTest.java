@@ -1,11 +1,11 @@
 package com.revature.banking.service;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -13,8 +13,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.exception.DataAccessException;
@@ -35,7 +35,7 @@ public class AccountNoteServiceUnitTest {
     private FakeDAO dao;
     private AccountNoteService service;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         dao = new FakeDAO();
         service = new AccountNoteService(dao);
@@ -114,7 +114,7 @@ public class AccountNoteServiceUnitTest {
         } catch (IllegalArgumentException e) {
             assertEquals(expectedMessage, e.getMessage());
         }
-        assertEquals("DAO must not be reached for rejected input", 0, dao.calls);
+        assertEquals(0, dao.calls, "DAO must not be reached for rejected input");
     }
 
     private NoteSearch search(List<String> tags, TagMatch match) {

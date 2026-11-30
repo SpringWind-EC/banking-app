@@ -1,11 +1,12 @@
 package com.revature.banking.dao.mongo;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,11 +19,11 @@ import java.util.Set;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.model.Filters;
 import com.revature.banking.MongoTestSupport;
@@ -45,24 +46,24 @@ public class MongoAccountNoteDAOTest {
     private long accountId;
     private long otherAccountId;
 
-    @BeforeClass
+    @BeforeAll
     public static void connect() {
         mongo = new MongoTestSupport();
     }
 
-    @AfterClass
+    @AfterAll
     public static void disconnect() {
         mongo.close();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         dao = new MongoAccountNoteDAO(mongo.database());
         accountId = mongo.newAccountId();
         otherAccountId = mongo.newAccountId();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mongo.cleanUp();
     }
@@ -109,17 +110,18 @@ public class MongoAccountNoteDAOTest {
         assertFalse(stored(id).containsKey("relatedTransactionId"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void createRejectsMissingTags() {
-        dao.createAccountNote(new AccountNote(accountId, 7L, "no tags", NOW, null, List.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.createAccountNote(new AccountNote(accountId, 7L, "no tags", NOW, null, List.of())));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void createRejectsTagsClearedViaSetter() {
         AccountNote note = note(accountId, "null tags", NOW);
         note.setTags(null);
 
-        dao.createAccountNote(note);
+        assertThrows(IllegalArgumentException.class, () -> dao.createAccountNote(note));
     }
 
     @Test
@@ -197,9 +199,9 @@ public class MongoAccountNoteDAOTest {
         assertEquals(0, mongo.countNotes(accountId));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void createRejectsNullNote() {
-        dao.createAccountNote(null);
+        assertThrows(NullPointerException.class, () -> dao.createAccountNote(null));
     }
 
     // ---- getAccountNoteById ----

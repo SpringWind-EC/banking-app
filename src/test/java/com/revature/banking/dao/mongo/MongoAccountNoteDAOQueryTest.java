@@ -1,11 +1,12 @@
 package com.revature.banking.dao.mongo;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,11 +19,11 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -52,17 +53,17 @@ public class MongoAccountNoteDAOQueryTest {
     private String tagA;
     private String tagB;
 
-    @BeforeClass
+    @BeforeAll
     public static void connect() {
         mongo = new MongoTestSupport();
     }
 
-    @AfterClass
+    @AfterAll
     public static void disconnect() {
         mongo.close();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         dao = new MongoAccountNoteDAO(mongo.database());
         accountA = mongo.newAccountId();
@@ -71,7 +72,7 @@ public class MongoAccountNoteDAOQueryTest {
         tagB = "tag-b-" + accountA;
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mongo.cleanUp();
     }
@@ -358,9 +359,9 @@ public class MongoAccountNoteDAOQueryTest {
         assertTrue(dao.searchNotes(search(accountA, null, null, null, List.of(), TagMatch.ANY)).isEmpty());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void searchRejectsNullSearch() {
-        dao.searchNotes(null);
+        assertThrows(NullPointerException.class, () -> dao.searchNotes(null));
     }
 
     // ---- findDistinctTags ----

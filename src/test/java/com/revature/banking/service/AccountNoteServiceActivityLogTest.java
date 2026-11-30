@@ -1,17 +1,17 @@
 package com.revature.banking.service;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.util.List;
 
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.revature.banking.MongoTestSupport;
 import com.revature.banking.dao.mongo.MongoAccountNoteDAO;
@@ -36,17 +36,17 @@ public class AccountNoteServiceActivityLogTest {
     private long employeeId;
     private long accountId;
 
-    @BeforeClass
+    @BeforeAll
     public static void connect() {
         mongo = new MongoTestSupport();
     }
 
-    @AfterClass
+    @AfterAll
     public static void disconnect() {
         mongo.close();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         noteService = new AccountNoteService(new MongoAccountNoteDAO(mongo.database()));
         logService = new ActivityLogService(new MongoActivityLogDAO(mongo.database()));
@@ -54,7 +54,7 @@ public class AccountNoteServiceActivityLogTest {
         accountId = mongo.newAccountId();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mongo.cleanUp();
     }

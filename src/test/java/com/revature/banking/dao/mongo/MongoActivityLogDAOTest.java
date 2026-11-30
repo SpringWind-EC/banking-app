@@ -1,11 +1,11 @@
 package com.revature.banking.dao.mongo;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,11 +14,11 @@ import java.util.Set;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.model.Filters;
 import com.revature.banking.MongoTestSupport;
@@ -42,17 +42,17 @@ public class MongoActivityLogDAOTest {
     private long accountId;
     private long customerId;
 
-    @BeforeClass
+    @BeforeAll
     public static void connect() {
         mongo = new MongoTestSupport();
     }
 
-    @AfterClass
+    @AfterAll
     public static void disconnect() {
         mongo.close();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         dao = new MongoActivityLogDAO(mongo.database());
         employeeId = mongo.newEmployeeId();
@@ -60,7 +60,7 @@ public class MongoActivityLogDAOTest {
         customerId = mongo.newAccountId();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mongo.cleanUp();
     }

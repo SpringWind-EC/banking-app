@@ -1,9 +1,11 @@
 package com.revature.banking;
 
-import org.junit.runner.Description;
-import org.junit.runner.Result;
-import org.junit.runner.notification.Failure;
-import org.junit.runner.notification.RunListener;
+import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.support.descriptor.ClassSource;
+import org.junit.platform.engine.support.descriptor.MethodSource;
+import org.junit.platform.launcher.TestExecutionListener;
+import org.junit.platform.launcher.TestIdentifier;
+import org.junit.platform.launcher.TestPlan;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -14,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Surefire run listener that prints every test result as a table at the end of the run and
+ * JUnit Platform listener that prints every test result as a table at the end of the run and
  * saves the same table to target/test-report.txt.
  */
-public class TabularReportListener extends RunListener {
+public class TabularReportListener implements TestExecutionListener {
 
     private static final class Row {
         String className;
@@ -29,56 +31,75 @@ public class TabularReportListener extends RunListener {
     }
 
     private final Map<String, Row> rows = new LinkedHashMap<>();
+    private TestPlan testPlan;
 
-    private static Row newRow(Description description) {
+    private static Row newRow(TestIdentifier test) {
         Row row = new Row();
-        row.className = description.getTestClass() == null ? "?" : description.getTestClass().getSimpleName();
-        row.scenario = humanize(description.getMethodName());
+        row.className = "?";
+        row.scenario = test.getDisplayName();
+        if (test.getSource().orElse(null) instanceof MethodSource method) {
+            row.className = simpleName(method.getClassName());
+            if (row.scenario.equals(method.getMethodName() + "()")) {
+                row.scenario = humanize(method.getMethodName());
+            }
+        } else if (test.getSource().orElse(null) instanceof ClassSource testClass) {
+            row.className = simpleName(testClass.getClassName());
+            row.scenario = "class setup or cleanup";
+        }
         return row;
     }
 
     @Override
-    public void testStarted(Description description) {
-        Row row = newRow(description);
-        row.startNanos = System.nanoTime();
-        rows.put(description.getDisplayName(), row);
+    public synchronized void testPlanExecutionStarted(TestPlan plan) {
+        testPlan = plan;
+        rows.clear();
     }
 
     @Override
-    public void testFinished(Description description) {
-        Row row = rows.get(description.getDisplayName());
-        if (row != null) {
+    public synchronized void executionStarted(TestIdentifier test) {
+        if (test.isTest()) {
+            Row row = newRow(test);
+            row.startNanos = System.nanoTime();
+            rows.put(test.getUniqueId(), row);
+        }
+    }
+
+    @Override
+    public synchronized void executionFinished(TestIdentifier test, TestExecutionResult result) {
+        if (!test.isTest() && result.getStatus() != TestExecutionResult.Status.FAILED) {
+            return;
+        }
+        Row row = rows.computeIfAbsent(test.getUniqueId(), id -> newRow(test));
+        if (row.startNanos != 0) {
             row.millis = (System.nanoTime() - row.startNanos) / 1_000_000;
         }
-    }
-
-    @Override
-    public void testFailure(Failure failure) {
-        Row row = rows.get(failure.getDescription().getDisplayName());
-        if (row != null) {
-            row.status = failure.getException() instanceof AssertionError ? "FAIL" : "ERROR";
-            String message = String.valueOf(failure.getException()).replaceAll("\\s+", " ");
-            row.detail = message.length() > 90 ? message.substring(0, 87) + "..." : message;
-        }
-    }
-
-    @Override
-    public void testAssumptionFailure(Failure failure) {
-        Row row = rows.get(failure.getDescription().getDisplayName());
-        if (row != null) {
+        if (result.getStatus() == TestExecutionResult.Status.ABORTED) {
             row.status = "SKIP";
+        } else if (result.getStatus() == TestExecutionResult.Status.FAILED) {
+            Throwable failure = result.getThrowable().orElse(null);
+            row.status = failure instanceof AssertionError ? "FAIL" : "ERROR";
+            if (failure != null) {
+                String message = failure.toString().replaceAll("\\s+", " ");
+                row.detail = message.length() > 90 ? message.substring(0, 87) + "..." : message;
+            }
         }
     }
 
     @Override
-    public void testIgnored(Description description) {
-        Row row = newRow(description);
-        row.status = "SKIP";
-        rows.put(description.getDisplayName(), row);
+    public synchronized void executionSkipped(TestIdentifier test, String reason) {
+        if (test.isTest()) {
+            recordSkipped(test);
+        } else {
+            testPlan.getDescendants(test).stream().filter(TestIdentifier::isTest).forEach(this::recordSkipped);
+        }
+    }
+
+    private void recordSkipped(TestIdentifier test) {
+        rows.computeIfAbsent(test.getUniqueId(), id -> newRow(test)).status = "SKIP";
     }
 
     @Override
-    public void testRunFinished(Result result) {
+    public synchronized void testPlanExecutionFinished(TestPlan plan) {
         String report = render();
         System.out.println(report);
         try {
@@ -128,6 +149,10 @@ public class TabularReportListener extends RunListener {
     private static String[] cells(String name, long[] c) {
         return new String[] { name, String.valueOf(c[0]), String.valueOf(c[1]), String.valueOf(c[2]),
                 String.valueOf(c[3]), String.valueOf(c[4]) };
+    }
+
+    private static String simpleName(String className) {
+        return className.substring(className.lastIndexOf('.') + 1);
     }
 
     private static String table(String[] headers, List<String[]> body) {
