@@ -58,7 +58,15 @@ public class EmployeeService {
 
     public List<Account> getCustomerAccounts(Session session, int customerId) {
         getCustomer(session, customerId);
-        return accountDAO.selectAccountsByCustomerId(customerId);
+
+        List<Account> accounts = accountDAO.selectAccountsByCustomerId(customerId);
+        if (accounts.isEmpty()) {
+            throw new RecordNotFoundException("No accounts found for customer " + customerId);
+        }
+        activityLogService
+                .createActivityLog(new ActivityLog((long) session.getUserId(), Action.VIEWING_CUSTOMER_ACCOUNTS, null,
+                        (long) customerId, Instant.now(), "Viewed customer info >" + customerId));
+        return accounts;
     }
 
     public Account getAccount(Session session, int accountId) {
