@@ -2,3 +2,4 @@
 /banking-app/target/
 /.vscode/
 /.github/modernize/
+/mongodb-test.properties
