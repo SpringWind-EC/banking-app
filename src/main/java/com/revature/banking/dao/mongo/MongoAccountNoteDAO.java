@@ -10,6 +10,7 @@ import com.revature.banking.dao.DataAccessException;
 import com.revature.banking.model.AccountNote;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import com.mongodb.client.model.Filters;
 
 import java.time.Instant;
 import java.util.*;
@@ -49,4 +50,28 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
 
     }
 
+    @Override
+    public List<AccountNote> getAccountNoteById(Long id) {
+        try {
+            return accountNotes.find(Filters.eq("accountId", id)).sort(Sorts.descending("createdAt"))
+                    .map(this::documentToAccountNote).into(new ArrayList<>());
+        } catch (MongoException e) {
+            throw new DataAccessException("Failed to retrieve account note", e);
+        }
+    }
+
+    private AccountNote documentToAccountNote(Document document) {
+
+        List<String> tags = document.getList("tags", String.class);
+
+        return new AccountNote(
+                document.getLong("accountId"),
+                document.getLong("employeeId"),
+                document.getString("category"),
+                document.getString("text"),
+                document.getDate("createdAt").toInstant(),
+                document.getLong("relatedTransactionId"),
+                tags == null ? List.of() : tags,
+                Boolean.TRUE.equals(document.getBoolean("flag")));
+    }
 }

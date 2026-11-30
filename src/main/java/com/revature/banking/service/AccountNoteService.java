@@ -51,4 +51,11 @@ public class AccountNoteService {
         return accountNoteDAO.createAccountNote(note);
 
     }
+
+    public List<AccountNote> getAccountNotesByAccountId(long accountId) {
+        if (accountId <= 0) {
+            throw new IllegalArgumentException("Invalid account ID: " + accountId);
+        }
+        return accountNoteDAO.getAccountNoteById(accountId);
+    }
 }
