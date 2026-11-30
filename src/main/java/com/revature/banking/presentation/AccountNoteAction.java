@@ -2,6 +2,7 @@ package com.revature.banking.presentation;
 
 import com.revature.banking.exception.BankException;
 import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.exception.NoteAuditException;
 import com.revature.banking.model.Account;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.NoteSearch;
@@ -50,6 +51,9 @@ public class AccountNoteAction {
 
             String noteId = employeeService.createAccountNote(session, accountId, noteText, transactionId, tags);
             io.success((flag ? "Saved suspicious-activity flag " : "Saved note ") + noteId + ".");
+        } catch (NoteAuditException e) {
+            io.success("Saved note " + e.getNoteId() + ".");
+            System.out.println("  [WARNING] Its activity log could not be confirmed.");
         } catch (NoSuchElementException e) {
             System.out.println("Note creation canceled.");
         } catch (IllegalArgumentException | BankException e) {

@@ -2,11 +2,14 @@ package com.revature.banking.dao.mongo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -19,6 +22,9 @@ import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.model.Filters;
 import com.revature.banking.MongoTestSupport;
+import com.revature.banking.dao.ActivityLogDAO;
+import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.exception.NoteAuditException;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.ActivityLog.Action;
@@ -69,6 +75,31 @@ public class MongoAccountNoteDAOActivityLogTest {
 
     private List<ActivityLog> logsOf(long account) {
         return logDao.searchLogs(new LogSearch(employeeId, null, null, null, account, null));
+    }
+
+    @Test
+    public void preservesTheSavedNoteIdWhenItsAuditFails() {
+        DataAccessException failure = new DataAccessException("Audit unavailable", null);
+        var dao = new MongoAccountNoteDAO(mongo.database(), new ActivityLogDAO() {
+            @Override
+            public String createAcctivityLog(ActivityLog log) {
+                throw failure;
+            }
+
+            @Override
+            public List<ActivityLog> searchLogs(LogSearch search) {
+                throw new AssertionError("The note write must not search logs.");
+            }
+        });
+
+        NoteAuditException result = assertThrows(NoteAuditException.class,
+                () -> dao.createAccountNote(note(accountId, Instant.now())));
+
+        List<Document> stored = mongo.accountNotes().find(Filters.eq("accountId", accountId)).into(new ArrayList<>());
+        assertEquals(1, stored.size());
+        assertEquals(stored.getFirst().getObjectId("_id").toHexString(), result.getNoteId());
+        assertSame(failure, result.getCause());
+        assertTrue(logsOf(accountId).isEmpty());
     }
 
     @Test

@@ -73,7 +73,11 @@ public class EmployeeMenu {
 
         String text = io.readRequired("Name, username or email (partial is fine): ");
 
-        for (Customer c : employeeService.searchCustomers(session, text)) {
+        List<Customer> matches = employeeService.searchCustomers(session, text);
+        if (matches.isEmpty()) {
+            System.out.println("  No customers matched that search.");
+        }
+        for (Customer c : matches) {
             System.out.printf("  #%-5d %-15s %-25s %s%n", c.getCustomerId(), c.getUsername(),
                     c.getFullName(), c.getEmail());
         }

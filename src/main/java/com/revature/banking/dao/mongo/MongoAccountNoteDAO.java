@@ -9,6 +9,7 @@ import com.mongodb.client.model.Sorts;
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.dao.ActivityLogDAO;
 import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.exception.NoteAuditException;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.ActivityLog.Action;
@@ -30,8 +31,12 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     private final ActivityLogDAO activityLogDAO;
 
     public MongoAccountNoteDAO(MongoDatabase database) {
+        this(database, new MongoActivityLogDAO(database));
+    }
+
+    MongoAccountNoteDAO(MongoDatabase database, ActivityLogDAO activityLogDAO) {
         this.accountNotes = database.getCollection("accountNotes");
-        this.activityLogDAO = new MongoActivityLogDAO(database);
+        this.activityLogDAO = activityLogDAO;
     }
 
     @Override
@@ -51,16 +56,20 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
             document.append("relatedTransactionId", accountNote.getRelatedTransactionId());
         }
 
+        String noteId;
         try {
             var result = accountNotes.insertOne(document);
-
-            addActivityLog(accountNote, result.getInsertedId().asObjectId().getValue().toHexString());
-
-            return result.getInsertedId().asObjectId().getValue().toHexString();
+            noteId = result.getInsertedId().asObjectId().getValue().toHexString();
         } catch (MongoException e) {
             throw new DataAccessException("Failed to create account note", e);
         }
 
+        try {
+            addActivityLog(accountNote, noteId);
+        } catch (DataAccessException e) {
+            throw new NoteAuditException(noteId, e);
+        }
+        return noteId;
     }
 
     @Override
@@ -176,19 +185,14 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     }
 
     public void addActivityLog(AccountNote note, String noteId) {
-        try {
-
-            ActivityLog log = new ActivityLog(note.getEmployeeId(), Action.CREATING_NOTES, note.getAccountId(), null,
-                    Instant.now(), "Created account note " + noteId);
-
-            activityLogDAO.createAcctivityLog(log);
-
-        } catch (MongoException e) {
-            throw new DataAccessException("Failed to add account note", e);
-        }
+        ActivityLog log = new ActivityLog(note.getEmployeeId(), Action.CREATING_NOTES, note.getAccountId(), null,
+                Instant.now(), "Created account note " + noteId);
+        activityLogDAO.createAcctivityLog(log);
     }
 
     public void ensureIndexes() {
         accountNotes.createIndex(Indexes.ascending("tags"));
+        accountNotes.createIndex(Indexes.compoundIndex(
+                Indexes.ascending("accountId"), Indexes.descending("createdAt")));
     }
 }

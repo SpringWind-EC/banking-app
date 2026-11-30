@@ -6,6 +6,8 @@ import com.revature.banking.service.AuthService;
 import com.revature.banking.service.EmployeeService;
 import com.revature.banking.service.Session;
 
+import java.util.NoSuchElementException;
+
 public class ConsoleApp {
 
     private final ConsoleIO io;
@@ -27,12 +29,12 @@ public class ConsoleApp {
         System.out.println("Welcome to the Banking App!");
 
         while (true) {
-            int choice = io.menu("Main menu", options);
-            if (choice == 4) {
-                System.out.println("Goodbye!");
-                return;
-            }
             try {
+                int choice = io.menu("Main menu", options);
+                if (choice == 4) {
+                    System.out.println("Goodbye!");
+                    return;
+                }
                 switch (choice) {
                     case 1 -> customerLogin();
                     case 2 -> register();
@@ -40,20 +42,22 @@ public class ConsoleApp {
                 }
             } catch (BankException e) {
                 io.error(e.getMessage());
+            } catch (NoSuchElementException e) {
+                return;
             }
         }
     }
 
     private void customerLogin() {
         String username = io.readRequired("Username: ");
-        String password = io.readRequired("Password: ");
+        String password = io.readPassword("Password: ");
         Session session = authService.loginCustomer(username, password);
         new CustomerMenu(io, authService, accountService, session).run();
     }
 
     private void employeeLogin() {
         String username = io.readRequired("Employee username: ");
-        String password = io.readRequired("Password: ");
+        String password = io.readPassword("Password: ");
         Session session = authService.loginEmployee(username, password);
         new EmployeeMenu(io, employeeService, session).run();
     }
@@ -67,8 +71,8 @@ public class ConsoleApp {
         String email = io.readRequired("Email: ");
         String phone = io.readLine("Phone (optional): ");
         String address = io.readLine("Address (optional): ");
-        String password = io.readRequired("Password: ");
-        String repeat = io.readRequired("Repeat password: ");
+        String password = io.readPassword("Password: ");
+        String repeat = io.readPassword("Repeat password: ");
         if (!password.equals(repeat)) {
             io.error("The passwords don't match. Please register again.");
             return;

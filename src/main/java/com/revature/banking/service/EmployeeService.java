@@ -5,6 +5,7 @@ import com.revature.banking.dao.CustomerDAO;
 import com.revature.banking.dao.TransactionDAO;
 import com.revature.banking.exception.BankException;
 import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.exception.NoteAuditException;
 import com.revature.banking.exception.RecordNotFoundException;
 import com.revature.banking.exception.ValidationException;
 import com.revature.banking.model.Account;
@@ -60,8 +61,8 @@ public class EmployeeService {
     // US-20: partial match on name, username or email
     public List<Customer> searchCustomers(Session session, String searchText) {
         session.requireEmployee();
-        List<String> searchTerms = List.of(searchText.split("\\s+"));
-        return customerDAO.searchCustomers(InputValidator.required(searchText, "Search text"));
+        String search = InputValidator.required(searchText, "Search text").replaceAll("\\s+", " ");
+        return customerDAO.searchCustomers(search);
     }
 
     // US-40: log "viewed customer"
@@ -195,6 +196,8 @@ public class EmployeeService {
         try {
             accountNoteService.createAccountNote(fromAccountId, employeeId, noteText,
                     occurredAt, transactionId, List.of("wire-transfer"));
+        } catch (NoteAuditException e) {
+            warnings.add(e.getMessage());
         } catch (DataAccessException e) {
             warnings.add("Could not confirm the wire note and its note-creation audit. "
                     + "Check the account notes before re-entering the note.");
@@ -247,6 +250,8 @@ public class EmployeeService {
         try {
             accountNoteService.createAccountNote(accountId, employeeId, reviewOutcome,
                     occurredAt, null, List.of("unfreeze"));
+        } catch (NoteAuditException e) {
+            warnings.add(e.getMessage());
         } catch (DataAccessException e) {
             warnings.add("Could not confirm the review note and its note-creation audit. "
                     + "Check the account notes before re-entering the note.");

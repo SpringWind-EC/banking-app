@@ -506,13 +506,15 @@ public class MongoAccountNoteDAOQueryTest {
     // ---- ensureIndexes ----
 
     @Test
-    public void ensureIndexesCreatesTagsIndexAndIsRepeatable() {
+    public void ensureIndexesCreatesTagAndAccountHistoryIndexesAndIsRepeatable() {
         dao.ensureIndexes();
         dao.ensureIndexes();
 
-        boolean hasTagsIndex = mongo.accountNotes().listIndexes().into(new ArrayList<>()).stream()
-                .anyMatch(index -> ((Document) index.get("key")).containsKey("tags"));
-        assertTrue(hasTagsIndex);
+        List<Document> keys = mongo.accountNotes().listIndexes().into(new ArrayList<>()).stream()
+                .map(index -> index.get("key", Document.class))
+                .toList();
+        assertTrue(keys.contains(new Document("tags", 1)));
+        assertTrue(keys.contains(new Document("accountId", 1).append("createdAt", -1)));
     }
 
     // ---- DataAccessException wrapping ----

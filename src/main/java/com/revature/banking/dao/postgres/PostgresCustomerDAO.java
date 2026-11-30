@@ -99,10 +99,11 @@ public class PostgresCustomerDAO implements CustomerDAO {
 
     @Override
     public List<Customer> searchCustomers(String searchText) {
-        // case-insensitive match on username, first name, last name or email
+        // Case-insensitive match on username, first name, last name, full name, or email.
         String query = "SELECT * FROM bankapp.customers "
                 + "WHERE LOWER(username) LIKE ? OR LOWER(first_name) LIKE ? "
                 + "OR LOWER(last_name) LIKE ? OR LOWER(email) LIKE ? "
+                + "OR LOWER(first_name || ' ' || last_name) LIKE ? "
                 + "ORDER BY last_name, first_name";
         String pattern = "%" + searchText.toLowerCase() + "%";
         List<Customer> customers = new ArrayList<>();
@@ -113,6 +114,7 @@ public class PostgresCustomerDAO implements CustomerDAO {
             ps.setString(2, pattern);
             ps.setString(3, pattern);
             ps.setString(4, pattern);
+            ps.setString(5, pattern);
             ResultSet rs = ps.executeQuery();
 
             while (rs.next()) {
