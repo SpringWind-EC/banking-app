@@ -25,13 +25,17 @@ Git ignores this file. The integration tests use its value first and fall back t
 
 ### Try creating an account note
 
-From the repository root, with `MONGODB_URI` saved in `mongodb-test.properties`, run the console.
+Before running the console, configure `MONGODB_URI` as above and point `sqldb.properties` at the PostgreSQL database using `CONNECTION_URL`, `CONNECTION_USERNAME`, and `CONNECTION_PASSWORD`. You can also use the `CONN_URL`, `CONN_NAME`, and `CONN_PASS` environment variables if the file is absent. The PostgreSQL database needs the schema from `database/schema.sql` and an employee login.
+
+Run the console from the repository root.
 
 ```powershell
 mvn -q compile exec:java
 ```
 
-Choose **1. Create account note**. Enter positive account and employee IDs, the note text, and one or more comma-separated tags. Leave the related transaction ID blank if there is none. The console prints the note ID after saving. Use test IDs and text. The app writes to the `banking_app` MongoDB database, so the configured MongoDB user needs write access there.
+Choose **Employee login**, then **Create an account note or flag**. Enter an existing account ID, the note text, and one or more comma-separated tags. Use `suspicious-activity` to flag the account. If you enter a related transaction ID, it must belong to the account. The signed-in employee is recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
+
+Choose **List accounts with open flags** to see the current PostgreSQL account records for open suspicious-activity flags.
 
 ### Run the MongoDB integration tests
 

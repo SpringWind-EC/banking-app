@@ -15,23 +15,25 @@ public class EmployeeMenu {
     private final ConsoleIO io;
     private final EmployeeService employeeService;
     private final Session session;
+    private final AccountNoteAction noteAction;
 
     public EmployeeMenu(ConsoleIO io, EmployeeService employeeService, Session session) {
         this.io = io;
         this.employeeService = employeeService;
         this.session = session;
+        this.noteAction = new AccountNoteAction(employeeService);
     }
 
     public void run() {
         String[] options = {
                 "Search customers", "View a customer's accounts", "View an account's transactions",
                 "Wire transfer", "Freeze an account", "Unfreeze an account", "List frozen accounts",
-                "Log out" };
+                "Create an account note or flag", "List accounts with open flags", "Log out" };
         io.success("Logged in as employee " + session.getDisplayName() + ".");
 
         while (true) {
             int choice = io.menu("Employee menu", options);
-            if (choice == 8) {
+            if (choice == options.length) {
                 io.success("You have been logged out.");
                 return;
             }
@@ -44,6 +46,8 @@ public class EmployeeMenu {
                     case 5 -> freeze();
                     case 6 -> unfreeze();
                     case 7 -> io.printAccounts(employeeService.getFrozenAccounts(session));
+                    case 8 -> noteAction.addAccountNote(io, session);
+                    case 9 -> io.printAccounts(employeeService.getOpenFlaggedAccounts(session));
                 }
             } catch (BankException e) {
                 io.error(e.getMessage());

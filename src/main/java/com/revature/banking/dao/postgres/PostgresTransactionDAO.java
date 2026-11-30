@@ -125,6 +125,21 @@ public class PostgresTransactionDAO implements TransactionDAO {
     }
 
     @Override
+    public Transaction selectTransactionById(long transactionId) {
+        String query = "SELECT * FROM bankapp.transactions WHERE transaction_id=?";
+
+        try (Connection conn = ConnectionUtil.getConnection();
+                PreparedStatement ps = conn.prepareStatement(query)) {
+            ps.setLong(1, transactionId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapRow(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not load the transaction.", e);
+        }
+    }
+
+    @Override
     public Transaction selectLatestTransaction(int accountId) {
         // the first row is the latest transaction
         String query = "SELECT * FROM bankapp.transactions WHERE account_id=? ORDER BY transaction_id DESC";

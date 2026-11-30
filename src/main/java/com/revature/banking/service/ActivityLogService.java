@@ -3,11 +3,7 @@ package com.revature.banking.service;
 import com.revature.banking.dao.ActivityLogDAO;
 import com.revature.banking.model.ActivityLog;
 import com.revature.banking.model.LogSearch;
-import com.revature.banking.exception.DataAccessException;
-import com.revature.banking.model.ActivityLog;
-import com.revature.banking.model.ActivityLog.Action;
 
-import java.time.Instant;
 import java.util.*;
 
 public class ActivityLogService {

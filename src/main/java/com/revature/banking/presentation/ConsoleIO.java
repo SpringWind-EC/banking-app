@@ -5,11 +5,14 @@ import com.revature.banking.model.Account;
 import com.revature.banking.model.Transaction;
 import com.revature.banking.service.InputValidator;
 
+import java.io.Console;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 public class ConsoleIO {
@@ -26,8 +29,28 @@ public class ConsoleIO {
     
 
     public String readLine(String prompt) {
+        return readRawLine(prompt).trim();
+    }
+
+    String readRawLine(String prompt) {
         System.out.print(prompt);
-        return scanner.nextLine().trim();
+        return scanner.nextLine();
+    }
+
+    public String readPassword(String prompt) {
+        Console console = System.console();
+        if (console == null) {
+            return readRawLine(prompt);
+        }
+        char[] password = console.readPassword("%s", prompt);
+        if (password == null) {
+            throw new NoSuchElementException();
+        }
+        try {
+            return new String(password);
+        } finally {
+            Arrays.fill(password, '\0');
+        }
     }
 
     public String readRequired(String prompt) {

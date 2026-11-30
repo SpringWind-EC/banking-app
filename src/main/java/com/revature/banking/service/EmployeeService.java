@@ -83,6 +83,43 @@ public class EmployeeService {
         return transactionDAO.selectTransactionsByAccountId(accountId);
     }
 
+    public String createAccountNote(Session session, int accountId, String text,
+            Long relatedTransactionId, List<String> tags) {
+        getAccount(session, accountId);
+        if (relatedTransactionId != null) {
+            if (relatedTransactionId <= 0) {
+                throw new ValidationException("Related transaction ID must be a positive whole number.");
+            }
+            Transaction transaction = transactionDAO.selectTransactionById(relatedTransactionId);
+            if (transaction == null || !Integer.valueOf(accountId).equals(transaction.getAccountId())) {
+                throw new ValidationException("Transaction #" + relatedTransactionId
+                        + " was not found on account #" + accountId + ".");
+            }
+        }
+
+        return accountNoteService.createAccountNote(accountId, session.getUserId(), text,
+                Instant.now(), relatedTransactionId, tags);
+    }
+
+    public List<String> getAccountNoteTags(Session session) {
+        session.requireEmployee();
+        return accountNoteService.findDistinctTags();
+    }
+
+    public List<Account> getOpenFlaggedAccounts(Session session) {
+        session.requireEmployee();
+        List<Account> accounts = new ArrayList<>();
+        for (long accountId : accountNoteService.findOpenFlag()) {
+            if (accountId > 0 && accountId <= Integer.MAX_VALUE) {
+                Account account = accountDAO.selectAccountById((int) accountId);
+                if (account != null) {
+                    accounts.add(account);
+                }
+            }
+        }
+        return accounts;
+    }
+
     public List<Account> getFrozenAccounts(Session session) {
         session.requireEmployee();
         return accountDAO.selectAccountsByStatus(AccountStatus.FROZEN);

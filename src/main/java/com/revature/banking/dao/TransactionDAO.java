@@ -17,6 +17,8 @@ public interface TransactionDAO {
     public Transaction wireTransfer(int fromAccountId, int toAccountId, BigDecimal amount,
             String description, int employeeId);
 
+    public Transaction selectTransactionById(long transactionId);
+
     public Transaction selectLatestTransaction(int accountId);
 
     public List<Transaction> selectTransactionsByAccountId(int accountId);
