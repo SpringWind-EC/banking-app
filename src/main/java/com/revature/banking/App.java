@@ -6,9 +6,18 @@ import com.mongodb.client.MongoDatabase;
 import com.revature.banking.config.AppConfig;
 import com.revature.banking.dao.mongo.MongoAccountNoteDAO;
 import com.revature.banking.dao.mongo.MongoActivityLogDAO;
-import com.revature.banking.presentation.AccountNoteAction;
+import com.revature.banking.dao.postgres.PostgresAccountDAO;
+import com.revature.banking.dao.postgres.PostgresCustomerDAO;
+import com.revature.banking.dao.postgres.PostgresEmployeeDAO;
+import com.revature.banking.dao.postgres.PostgresTransactionDAO;
+import com.revature.banking.exception.BankException;
 import com.revature.banking.presentation.ConsoleIO;
+import com.revature.banking.presentation.EmployeeMenu;
 import com.revature.banking.service.AccountNoteService;
+import com.revature.banking.service.ActivityLogService;
+import com.revature.banking.service.AuthService;
+import com.revature.banking.service.EmployeeService;
+import com.revature.banking.service.Session;
 import org.bson.Document;
 
 import java.util.NoSuchElementException;
@@ -24,31 +33,36 @@ public class App {
             database.runCommand(new Document("ping", 1));
 
             MongoAccountNoteDAO noteDAO = new MongoAccountNoteDAO(database);
+            MongoActivityLogDAO activityLogDAO = new MongoActivityLogDAO(database);
             noteDAO.ensureIndexes();
-            new MongoActivityLogDAO(database).ensureIndexes();
+            activityLogDAO.ensureIndexes();
 
-            AccountNoteAction noteAction = new AccountNoteAction(new AccountNoteService(noteDAO));
-            runAccountNoteMenu(scanner, noteAction);
+            PostgresCustomerDAO customerDAO = new PostgresCustomerDAO();
+            AuthService authService = new AuthService(customerDAO, new PostgresEmployeeDAO());
+            EmployeeService employeeService = new EmployeeService(customerDAO, new PostgresAccountDAO(),
+                    new PostgresTransactionDAO(), new AccountNoteService(noteDAO),
+                    new ActivityLogService(activityLogDAO));
+            runEmployeeLogin(new ConsoleIO(scanner), authService, employeeService);
         }
     }
 
-    //
-    private static void runAccountNoteMenu(Scanner scanner, AccountNoteAction noteAction) {
-        ConsoleIO io = new ConsoleIO(scanner);
-        String[] options = { "Create account note", "Exit" };
+    private static void runEmployeeLogin(ConsoleIO io, AuthService authService, EmployeeService employeeService) {
+        String[] options = { "Employee login", "Exit" };
 
         while (true) {
-            int choice;
             try {
-                choice = io.menu("Banking App", options);
+                if (io.menu("Banking App", options) == 2) {
+                    return;
+                }
+                String username = io.readRequired("Username: ");
+                String password = io.readPassword("Password: ");
+                Session session = authService.loginEmployee(username, password);
+                new EmployeeMenu(io, employeeService, session).run();
+            } catch (BankException e) {
+                io.error(e.getMessage());
             } catch (NoSuchElementException e) {
                 return;
             }
-
-            if (choice == 2) {
-                return;
-            }
-            noteAction.addAccountNote(scanner);
         }
     }
 }
