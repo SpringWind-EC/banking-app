@@ -2,345 +2,399 @@ package com.revature.banking.service;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
-import com.revature.banking.dao.AccountNoteDAO;
-import com.revature.banking.dao.DataAccessException;
+import com.mongodb.client.model.Filters;
+import com.revature.banking.MongoTestSupport;
+import com.revature.banking.dao.mongo.MongoAccountNoteDAO;
 import com.revature.banking.model.AccountNote;
 
 /**
- * Tests AccountNoteService.createAccountNote against an in-memory DAO, so no
- * database is needed.
+ * Tests AccountNoteService (createAccountNote and getAccountNotesByAccountId) through the real
+ * MongoAccountNoteDAO against the MongoDB Atlas cluster configured through MONGODB_URI.
  */
 public class AccountNoteServiceTest {
 
-    private static final long ACCOUNT_ID = 1001L;
+    private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     private static final long EMPLOYEE_ID = 2002L;
     private static final String TEXT = "Customer called about a pending wire.";
-    private static final Instant CREATED_AT = Instant.parse("2026-11-24T19:00:00Z");
-    private static final Long TRANSACTION_ID = 3003L;
 
-    private final List<AccountNote> saved = new ArrayList<>();
-    private RuntimeException daoFailure;
+    private static MongoTestSupport mongo;
+
     private AccountNoteService service;
+    private long accountId;
+    private long otherAccountId;
+
+    @BeforeClass
+    public static void connect() {
+        mongo = new MongoTestSupport();
+    }
+
+    @AfterClass
+    public static void disconnect() {
+        mongo.close();
+    }
 
     @Before
     public void setUp() {
-        saved.clear();
-        daoFailure = null;
-        AccountNoteDAO fakeDao = note -> {
-            if (daoFailure != null) {
-                throw daoFailure;
-            }
-            saved.add(note);
-            return "note-" + saved.size();
-        };
-        service = new AccountNoteService(fakeDao);
+        service = new AccountNoteService(new MongoAccountNoteDAO(mongo.database()));
+        accountId = mongo.newAccountId();
+        otherAccountId = mongo.newAccountId();
+    }
+
+    @After
+    public void tearDown() {
+        mongo.cleanUp();
     }
 
     private String create(String category, Long transactionId, List<String> tags) {
-        return service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, category, TEXT, CREATED_AT,
-                transactionId, tags);
+        return service.createAccountNote(accountId, EMPLOYEE_ID, category, TEXT, NOW, transactionId, tags);
     }
 
-    private void assertRejected(Runnable call, String expectedMessage) {
+    private Document stored(String hexId) {
+        return mongo.accountNotes().find(Filters.eq("_id", new ObjectId(hexId))).first();
+    }
+
+    private void assertCreateRejected(Runnable call, String expectedMessage) {
         try {
             call.run();
             fail("Expected IllegalArgumentException");
         } catch (IllegalArgumentException e) {
             assertEquals(expectedMessage, e.getMessage());
         }
-        assertTrue("DAO must not be called for invalid input", saved.isEmpty());
+        assertEquals("Nothing may be stored for rejected input", 0, mongo.countNotes(accountId));
     }
 
-    // ---- successful creation ----
+    private void assertGetRejected(long id) {
+        try {
+            service.getAccountNotesByAccountId(id);
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertEquals("Invalid account ID: " + id, e.getMessage());
+        }
+    }
+
+    // ---- createAccountNote: successful creation ----
 
     @Test
-    public void savesNoteWithAllFieldsAndReturnsDaoId() {
-        String id = create("WIRE_TRANSFER", TRANSACTION_ID, Arrays.asList("wire", "urgent"));
+    public void createStoresNoteAndReturnsItsMongoId() {
+        String id = create("WIRE_TRANSFER", 3003L, Arrays.asList("wire", "urgent"));
 
-        assertEquals("note-1", id);
-        assertEquals(1, saved.size());
-        AccountNote note = saved.get(0);
-        assertEquals(ACCOUNT_ID, note.getAccountId());
-        assertEquals(EMPLOYEE_ID, note.getEmployeeId());
-        assertEquals("WIRE_TRANSFER", note.getCategory());
-        assertEquals(TEXT, note.getText());
-        assertEquals(CREATED_AT, note.getCreatedAt());
-        assertEquals(TRANSACTION_ID, note.getRelatedTransactionId());
-        assertEquals(Arrays.asList("wire", "urgent"), note.getTags());
+        assertNotNull(id);
+        assertTrue(id.matches("[0-9a-f]{24}"));
+        Document doc = stored(id);
+        assertEquals(Long.valueOf(accountId), doc.getLong("accountId"));
+        assertEquals(Long.valueOf(EMPLOYEE_ID), doc.getLong("employeeId"));
+        assertEquals("WIRE_TRANSFER", doc.getString("category"));
+        assertEquals(TEXT, doc.getString("text"));
+        assertEquals(Date.from(NOW), doc.getDate("createdAt"));
+        assertEquals(Long.valueOf(3003L), doc.getLong("relatedTransactionId"));
+        assertEquals(Arrays.asList("wire", "urgent"), doc.getList("tags", String.class));
     }
 
     @Test
-    public void acceptsEveryAllowedCategory() {
+    public void createAcceptsEveryAllowedCategory() {
         for (String category : Arrays.asList("GENERAL", "CUSTOMER_CONTACT", "WIRE_TRANSFER",
                 "SUSPICIOUS_ACTIVITY")) {
-            create(category, TRANSACTION_ID, null);
+            create(category, 3003L, null);
         }
 
-        assertEquals(4, saved.size());
+        assertEquals(4, mongo.countNotes(accountId));
     }
 
     @Test
-    public void createsMultipleNotesIndependently() {
-        String first = create("GENERAL", null, null);
-        String second = create("CUSTOMER_CONTACT", null, null);
-
-        assertEquals("note-1", first);
-        assertEquals("note-2", second);
-        assertEquals("GENERAL", saved.get(0).getCategory());
-        assertEquals("CUSTOMER_CONTACT", saved.get(1).getCategory());
-    }
-
-    // ---- flag ----
-
-    @Test
-    public void flagsSuspiciousActivityNotes() {
-        create("SUSPICIOUS_ACTIVITY", null, null);
-
-        assertTrue(saved.get(0).isFlag());
+    public void createReturnsDistinctIdsForRepeatedCalls() {
+        assertNotEquals(create("GENERAL", null, null), create("GENERAL", null, null));
     }
 
     @Test
-    public void doesNotFlagOtherCategories() {
-        create("GENERAL", null, null);
-        create("CUSTOMER_CONTACT", null, null);
-        create("WIRE_TRANSFER", TRANSACTION_ID, null);
-
-        for (AccountNote note : saved) {
-            assertFalse(note.getCategory(), note.isFlag());
-        }
+    public void createFlagsOnlySuspiciousActivityNotes() {
+        assertEquals(Boolean.TRUE, stored(create("SUSPICIOUS_ACTIVITY", null, null)).getBoolean("flag"));
+        assertEquals(Boolean.FALSE, stored(create("GENERAL", null, null)).getBoolean("flag"));
+        assertEquals(Boolean.FALSE, stored(create("CUSTOMER_CONTACT", null, null)).getBoolean("flag"));
+        assertEquals(Boolean.FALSE, stored(create("WIRE_TRANSFER", 1L, null)).getBoolean("flag"));
     }
 
-    // ---- account and employee ids ----
+    @Test
+    public void createAllowsSuspiciousNoteLinkedToTransaction() {
+        Document doc = stored(create("SUSPICIOUS_ACTIVITY", 3003L, null));
+
+        assertEquals(Long.valueOf(3003L), doc.getLong("relatedTransactionId"));
+        assertEquals(Boolean.TRUE, doc.getBoolean("flag"));
+    }
 
     @Test
-    public void rejectsZeroAccountId() {
-        assertRejected(() -> service.createAccountNote(0, EMPLOYEE_ID, "GENERAL", TEXT, CREATED_AT, null, null),
+    public void createLeavesTransactionIdOutForNonWireNotes() {
+        assertFalse(stored(create("GENERAL", null, null)).containsKey("relatedTransactionId"));
+    }
+
+    // ---- createAccountNote: ids ----
+
+    @Test
+    public void createRejectsZeroAccountId() {
+        assertCreateRejected(() -> service.createAccountNote(0, EMPLOYEE_ID, "GENERAL", TEXT, NOW, null, null),
                 "Invalid account ID: 0");
     }
 
     @Test
-    public void rejectsNegativeAccountId() {
-        assertRejected(() -> service.createAccountNote(-5, EMPLOYEE_ID, "GENERAL", TEXT, CREATED_AT, null, null),
+    public void createRejectsNegativeAccountId() {
+        assertCreateRejected(() -> service.createAccountNote(-5, EMPLOYEE_ID, "GENERAL", TEXT, NOW, null, null),
                 "Invalid account ID: -5");
     }
 
     @Test
-    public void rejectsZeroEmployeeId() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, 0, "GENERAL", TEXT, CREATED_AT, null, null),
+    public void createRejectsZeroEmployeeId() {
+        assertCreateRejected(() -> service.createAccountNote(accountId, 0, "GENERAL", TEXT, NOW, null, null),
                 "Invalid employee ID: 0");
     }
 
     @Test
-    public void rejectsNegativeEmployeeId() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, -1, "GENERAL", TEXT, CREATED_AT, null, null),
+    public void createRejectsNegativeEmployeeId() {
+        assertCreateRejected(() -> service.createAccountNote(accountId, -1, "GENERAL", TEXT, NOW, null, null),
                 "Invalid employee ID: -1");
     }
 
     @Test
-    public void acceptsSmallestAndLargestValidIds() {
-        service.createAccountNote(1, 1, "GENERAL", TEXT, CREATED_AT, null, null);
-        service.createAccountNote(Long.MAX_VALUE, Long.MAX_VALUE, "GENERAL", TEXT, CREATED_AT, null, null);
+    public void createAcceptsSmallestAndLargestValidIds() {
+        long one = mongo.useAccountId(1L);
+        long max = mongo.useAccountId(Long.MAX_VALUE);
 
-        assertEquals(2, saved.size());
-        assertEquals(Long.MAX_VALUE, saved.get(1).getAccountId());
+        service.createAccountNote(one, 1, "GENERAL", TEXT, NOW, null, null);
+        service.createAccountNote(max, Long.MAX_VALUE, "GENERAL", TEXT, NOW, null, null);
+
+        assertEquals(1, mongo.countNotes(one));
+        assertEquals(1, mongo.countNotes(max));
     }
 
-    // ---- category ----
+    // ---- createAccountNote: category ----
 
     @Test
-    public void rejectsNullCategory() {
-        assertRejected(() -> create(null, null, null), "Invalid category: null");
-    }
-
-    @Test
-    public void rejectsBlankCategory() {
-        assertRejected(() -> create("  ", null, null), "Invalid category:   ");
-    }
-
-    @Test
-    public void rejectsUnknownCategory() {
-        assertRejected(() -> create("FRAUD_REVIEW", null, null), "Invalid category: FRAUD_REVIEW");
+    public void createRejectsNullCategory() {
+        assertCreateRejected(() -> create(null, null, null), "Invalid category: null");
     }
 
     @Test
-    public void rejectsLowercaseCategory() {
-        assertRejected(() -> create("general", null, null), "Invalid category: general");
+    public void createRejectsBlankCategory() {
+        assertCreateRejected(() -> create("  ", null, null), "Invalid category:   ");
     }
 
     @Test
-    public void rejectsCategoryWithSurroundingWhitespace() {
-        assertRejected(() -> create(" GENERAL ", null, null), "Invalid category:  GENERAL ");
-    }
-
-    // ---- text ----
-
-    @Test
-    public void rejectsNullText() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", null, CREATED_AT,
-                null, null), "Text cannot be null or empty");
+    public void createRejectsUnknownCategory() {
+        assertCreateRejected(() -> create("FRAUD_REVIEW", null, null), "Invalid category: FRAUD_REVIEW");
     }
 
     @Test
-    public void rejectsEmptyText() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", "", CREATED_AT,
-                null, null), "Text cannot be null or empty");
+    public void createRejectsLowercaseCategory() {
+        assertCreateRejected(() -> create("general", null, null), "Invalid category: general");
     }
 
     @Test
-    public void rejectsWhitespaceOnlyText() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", " \t\n ", CREATED_AT,
-                null, null), "Text cannot be null or empty");
+    public void createRejectsCategoryWithSurroundingWhitespace() {
+        assertCreateRejected(() -> create(" GENERAL ", null, null), "Invalid category:  GENERAL ");
+    }
+
+    // ---- createAccountNote: text ----
+
+    @Test
+    public void createRejectsNullText() {
+        assertCreateRejected(
+                () -> service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", null, NOW, null, null),
+                "Text cannot be null or empty");
     }
 
     @Test
-    public void storesTextUnchangedIncludingWhitespaceAndSpecialCharacters() {
+    public void createRejectsEmptyText() {
+        assertCreateRejected(
+                () -> service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", "", NOW, null, null),
+                "Text cannot be null or empty");
+    }
+
+    @Test
+    public void createRejectsWhitespaceOnlyText() {
+        assertCreateRejected(
+                () -> service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", " \t\n ", NOW, null, null),
+                "Text cannot be null or empty");
+    }
+
+    @Test
+    public void createStoresTextUnchangedIncludingWhitespaceAndSpecialCharacters() {
         String text = "  Caf\u00e9 \u2615 \"quoted\" $set {'a': 1}\nline two  ";
 
-        service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", text, CREATED_AT, null, null);
+        String id = service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", text, NOW, null, null);
 
-        assertEquals(text, saved.get(0).getText());
+        assertEquals(text, stored(id).getString("text"));
     }
 
     @Test
-    public void acceptsVeryLongText() {
-        String text = "x".repeat(100_000);
+    public void createStoresVeryLongText() {
+        String text = "x".repeat(200_000);
 
-        service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", text, CREATED_AT, null, null);
+        String id = service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", text, NOW, null, null);
 
-        assertEquals(100_000, saved.get(0).getText().length());
+        assertEquals(200_000, stored(id).getString("text").length());
     }
 
-    // ---- createdAt ----
+    // ---- createAccountNote: createdAt, transaction id, tags ----
 
     @Test
-    public void rejectsNullCreatedAt() {
-        assertRejected(() -> service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", TEXT, null,
-                null, null), "CreatedAt cannot be null");
+    public void createRejectsNullCreatedAt() {
+        assertCreateRejected(
+                () -> service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", TEXT, null, null, null),
+                "CreatedAt cannot be null");
     }
 
     @Test
-    public void keepsCallerSuppliedCreatedAt() {
+    public void createKeepsCallerSuppliedCreatedAtEvenWhenInThePast() {
         Instant past = Instant.parse("2000-01-01T00:00:00Z");
 
-        service.createAccountNote(ACCOUNT_ID, EMPLOYEE_ID, "GENERAL", TEXT, past, null, null);
+        String id = service.createAccountNote(accountId, EMPLOYEE_ID, "GENERAL", TEXT, past, null, null);
 
-        assertEquals(past, saved.get(0).getCreatedAt());
+        assertEquals(Date.from(past), stored(id).getDate("createdAt"));
     }
 
-    // ---- related transaction id ----
-
     @Test
-    public void rejectsWireTransferNoteWithoutTransactionId() {
-        assertRejected(() -> create("WIRE_TRANSFER", null, null),
+    public void createRejectsWireTransferWithoutTransactionId() {
+        assertCreateRejected(() -> create("WIRE_TRANSFER", null, null),
                 "Related transaction ID cannot be null for wire transfer notes");
     }
 
     @Test
-    public void acceptsWireTransferNoteWithTransactionId() {
-        create("WIRE_TRANSFER", TRANSACTION_ID, null);
-
-        assertEquals(TRANSACTION_ID, saved.get(0).getRelatedTransactionId());
+    public void createTreatsNullTagsAsEmptyArray() {
+        assertEquals(Collections.emptyList(), stored(create("GENERAL", null, null)).getList("tags", String.class));
     }
 
     @Test
-    public void transactionIdIsOptionalForNonWireNotes() {
-        create("GENERAL", null, null);
+    public void createStoresImmutableTagList() {
+        String id = create("GENERAL", null, List.of("x", "y"));
 
-        assertNull(saved.get(0).getRelatedTransactionId());
+        assertEquals(Arrays.asList("x", "y"), stored(id).getList("tags", String.class));
     }
 
     @Test
-    public void suspiciousNoteCanBeLinkedToTransaction() {
-        create("SUSPICIOUS_ACTIVITY", TRANSACTION_ID, null);
-
-        assertEquals(TRANSACTION_ID, saved.get(0).getRelatedTransactionId());
-        assertTrue(saved.get(0).isFlag());
-    }
-
-    // ---- tags ----
-
-    @Test
-    public void nullTagsBecomeEmptyList() {
-        create("GENERAL", null, null);
-
-        assertEquals(Collections.emptyList(), saved.get(0).getTags());
-    }
-
-    @Test
-    public void emptyTagsStayEmpty() {
-        create("GENERAL", null, Collections.emptyList());
-
-        assertTrue(saved.get(0).getTags().isEmpty());
-    }
-
-    @Test
-    public void copiesTagsSoLaterCallerChangesDoNotAffectSavedNote() {
+    public void createStoresTagsAsSnapshotOfCallerList() {
         List<String> tags = new ArrayList<>(Arrays.asList("a", "b"));
 
-        create("GENERAL", null, tags);
+        String id = create("GENERAL", null, tags);
         tags.add("c");
-        tags.remove("a");
 
-        assertEquals(Arrays.asList("a", "b"), saved.get(0).getTags());
+        assertEquals(Arrays.asList("a", "b"), stored(id).getList("tags", String.class));
+    }
+
+    // ---- getAccountNotesByAccountId ----
+
+    @Test
+    public void getRejectsZeroAccountId() {
+        assertGetRejected(0);
     }
 
     @Test
-    public void acceptsImmutableTagList() {
-        create("GENERAL", null, List.of("x", "y"));
-
-        assertEquals(Arrays.asList("x", "y"), saved.get(0).getTags());
+    public void getRejectsNegativeAccountId() {
+        assertGetRejected(-5);
     }
 
     @Test
-    public void savedNoteHasItsOwnTagListInstance() {
-        List<String> tags = new ArrayList<>(Arrays.asList("a"));
-
-        create("GENERAL", null, tags);
-
-        assertNotSame(tags, saved.get(0).getTags());
-    }
-
-    // ---- failures from the data layer ----
-
-    @Test
-    public void propagatesDataAccessException() {
-        DataAccessException failure = new DataAccessException("Failed to create account note",
-                new RuntimeException("connection lost"));
-        daoFailure = failure;
-
-        try {
-            create("GENERAL", null, null);
-            fail("Expected DataAccessException");
-        } catch (DataAccessException e) {
-            assertSame(failure, e);
-        }
-        assertTrue(saved.isEmpty());
+    public void getRejectsMinimumLongAccountId() {
+        assertGetRejected(Long.MIN_VALUE);
     }
 
     @Test
-    public void validationRunsBeforeDaoSoInvalidInputNeverReachesFailingDao() {
-        daoFailure = new DataAccessException("should not be reached", null);
+    public void getReturnsEmptyListWhenAccountHasNoNotes() {
+        assertTrue(service.getAccountNotesByAccountId(accountId).isEmpty());
+    }
 
-        try {
-            create("NOT_A_CATEGORY", null, null);
-            fail("Expected IllegalArgumentException");
-        } catch (IllegalArgumentException e) {
-            assertEquals("Invalid category: NOT_A_CATEGORY", e.getMessage());
-        }
+    @Test
+    public void getReturnsNoteCreatedThroughService() {
+        Instant createdAt = NOW.minusSeconds(10);
+        service.createAccountNote(accountId, 7L, "WIRE_TRANSFER", "Wire follow-up", createdAt, 555L,
+                List.of("wire"));
+
+        List<AccountNote> notes = service.getAccountNotesByAccountId(accountId);
+
+        assertEquals(1, notes.size());
+        AccountNote found = notes.get(0);
+        assertEquals(accountId, found.getAccountId());
+        assertEquals(7L, found.getEmployeeId());
+        assertEquals("WIRE_TRANSFER", found.getCategory());
+        assertEquals("Wire follow-up", found.getText());
+        assertEquals(createdAt, found.getCreatedAt());
+        assertEquals(Long.valueOf(555L), found.getRelatedTransactionId());
+        assertEquals(List.of("wire"), found.getTags());
+        assertFalse(found.isFlag());
+    }
+
+    @Test
+    public void getReturnsSuspiciousActivityNoteFlagged() {
+        service.createAccountNote(accountId, 7L, "SUSPICIOUS_ACTIVITY", "Odd pattern", NOW, null, null);
+
+        AccountNote found = service.getAccountNotesByAccountId(accountId).get(0);
+
+        assertTrue(found.isFlag());
+        assertNull(found.getRelatedTransactionId());
+        assertTrue(found.getTags().isEmpty());
+    }
+
+    @Test
+    public void getReturnsOnlyNotesOfRequestedAccountNewestFirst() {
+        service.createAccountNote(accountId, 7L, "GENERAL", "oldest", NOW.minusSeconds(60), null, null);
+        service.createAccountNote(accountId, 7L, "CUSTOMER_CONTACT", "newest", NOW, null, null);
+        service.createAccountNote(otherAccountId, 7L, "GENERAL", "other account", NOW, null, null);
+
+        List<AccountNote> notes = service.getAccountNotesByAccountId(accountId);
+
+        assertEquals(2, notes.size());
+        assertEquals("newest", notes.get(0).getText());
+        assertEquals("oldest", notes.get(1).getText());
+        assertEquals(1, service.getAccountNotesByAccountId(otherAccountId).size());
+    }
+
+    @Test
+    public void getReturnsNotesCreatedForBoundaryAccountIds() {
+        long one = mongo.useAccountId(1L);
+        long max = mongo.useAccountId(Long.MAX_VALUE);
+        service.createAccountNote(one, 1, "GENERAL", "id one", NOW, null, null);
+        service.createAccountNote(max, 1, "GENERAL", "id max", NOW, null, null);
+
+        assertEquals("id one", service.getAccountNotesByAccountId(one).get(0).getText());
+        assertEquals("id max", service.getAccountNotesByAccountId(max).get(0).getText());
+    }
+
+    @Test
+    public void getReturnsUnicodeTextUnchanged() {
+        String text = "  Caf\u00e9 \u2615 \"quoted\" $set {'a': 1}\nline two  ";
+        service.createAccountNote(accountId, 7L, "GENERAL", text, NOW, null, null);
+
+        assertEquals(text, service.getAccountNotesByAccountId(accountId).get(0).getText());
+    }
+
+    @Test
+    public void getReturnsNewNoteOnSecondCallAfterAnotherIsAdded() {
+        service.createAccountNote(accountId, 7L, "GENERAL", "first", NOW.minusSeconds(5), null, null);
+        assertEquals(1, service.getAccountNotesByAccountId(accountId).size());
+
+        service.createAccountNote(accountId, 7L, "GENERAL", "second", NOW, null, null);
+
+        List<AccountNote> notes = service.getAccountNotesByAccountId(accountId);
+        assertEquals(2, notes.size());
+        assertEquals("second", notes.get(0).getText());
     }
 }
