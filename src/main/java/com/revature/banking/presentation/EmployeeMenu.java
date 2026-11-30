@@ -85,9 +85,12 @@ public class EmployeeMenu {
             System.out.println("  Wire transfer cancelled.");
             return;
         }
-        Transaction t = employeeService.wireTransfer(session, fromId, toId, amount, reason);
-        io.success("Wire transfer complete (transaction #" + t.getTransactionId() + "). New balance of #"
-                + fromId + ": " + ConsoleIO.money(t.getBalanceAfter()));
+
+        var result = employeeService.wireTransfer(session, fromId, toId, amount, reason);
+        Transaction t = result.transaction();
+        io.success("Wire transfer complete (transaction #" + t.getTransactionId()
+                + "). New balance of #" + fromId + ": " + ConsoleIO.money(t.getBalanceAfter()));
+        result.warnings().forEach(warning -> System.out.println("  [WARNING] " + warning));
     }
 
     // US-24

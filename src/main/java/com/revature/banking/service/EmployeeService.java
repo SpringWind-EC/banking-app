@@ -4,14 +4,19 @@ import com.revature.banking.dao.AccountDAO;
 import com.revature.banking.dao.CustomerDAO;
 import com.revature.banking.dao.TransactionDAO;
 import com.revature.banking.exception.BankException;
+import com.revature.banking.exception.DataAccessException;
 import com.revature.banking.exception.RecordNotFoundException;
 import com.revature.banking.exception.ValidationException;
 import com.revature.banking.model.Account;
 import com.revature.banking.model.AccountStatus;
+import com.revature.banking.model.ActivityLog;
+import com.revature.banking.model.ActivityLog.Action;
 import com.revature.banking.model.Customer;
 import com.revature.banking.model.Transaction;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 public class EmployeeService {
@@ -19,11 +24,19 @@ public class EmployeeService {
     private final CustomerDAO customerDAO;
     private final AccountDAO accountDAO;
     private final TransactionDAO transactionDAO;
+    private final AccountNoteService accountNoteService;
+    private final ActivityLogService activityLogService;
 
-    public EmployeeService(CustomerDAO customerDAO, AccountDAO accountDAO, TransactionDAO transactionDAO) {
+    public EmployeeService(CustomerDAO customerDAO, AccountDAO accountDAO, TransactionDAO transactionDAO,
+            AccountNoteService accountNoteService, ActivityLogService activityLogService) {
         this.customerDAO = customerDAO;
         this.accountDAO = accountDAO;
         this.transactionDAO = transactionDAO;
+        this.accountNoteService = accountNoteService;
+        this.activityLogService = activityLogService;
+    }
+
+    public record WireTransferResult(Transaction transaction, List<String> warnings) {
     }
 
     // US-20: partial match on name, username or email
@@ -32,7 +45,7 @@ public class EmployeeService {
         return customerDAO.searchCustomers(InputValidator.required(searchText, "Search text"));
     }
 
-    // US-40: log "viewed customer" 
+    // US-40: log "viewed customer"
     public Customer getCustomer(Session session, int customerId) {
         session.requireEmployee();
         Customer customer = customerDAO.selectCustomerById(customerId);
@@ -67,18 +80,19 @@ public class EmployeeService {
     }
 
     /*
-     * US-22: wire transfer on a customer's behalf. Saved as WIRE_OUT / WIRE_IN with this employee's id.
+     * US-22: wire transfer on a customer's behalf. Saved as WIRE_OUT / WIRE_IN with
+     * this employee's id.
      * A reason is required (US-23) and is saved as the transaction description
      */
-    public Transaction wireTransfer(Session session, int fromAccountId, int toAccountId,
-                                    BigDecimal amount, String reason) {
+    public WireTransferResult wireTransfer(Session session, int fromAccountId, int toAccountId,
+            BigDecimal amount, String reason) {
         int employeeId = session.requireEmployee();
         if (fromAccountId == toAccountId) {
             throw new ValidationException("Choose two different accounts.");
         }
-        String cleanReason = InputValidator.required(reason, "A reason for the wire transfer");
-        BigDecimal cleanAmount = InputValidator.amount(amount);
 
+        String noteText = InputValidator.required(reason, "Wire reason and requester");
+        BigDecimal cleanAmount = InputValidator.amount(amount);
         Account from = getAccount(session, fromAccountId);
         Account to = getAccount(session, toAccountId);
         AccountService.checkCanTakeMoney(from, cleanAmount);
@@ -86,13 +100,36 @@ public class EmployeeService {
             throw new ValidationException("Account " + toAccountId + " is closed and cannot receive money.");
         }
 
-        if (!transactionDAO.wireTransfer(fromAccountId, toAccountId, cleanAmount, cleanReason, employeeId)) {
+        Transaction outgoing = transactionDAO.wireTransfer(
+                fromAccountId, toAccountId, cleanAmount, noteText, employeeId);
+        if (outgoing == null) {
             throw new BankException("The wire transfer could not be completed. No money was moved.");
         }
-        return transactionDAO.selectLatestTransaction(fromAccountId);
+
+        long transactionId = outgoing.getTransactionId();
+        Instant occurredAt = Instant.now();
+        List<String> warnings = new ArrayList<>();
+
+        try {
+            accountNoteService.createAccountNote(fromAccountId, employeeId, noteText,
+                    occurredAt, transactionId, List.of("wire-transfer"));
+        } catch (DataAccessException e) {
+            warnings.add("Could not confirm the wire note and its note-creation audit. "
+                    + "Check the account notes before re-entering the note.");
+        }
+
+        try {
+            activityLogService.createActivityLog(new ActivityLog(
+                    (long) employeeId, Action.WIRE_TRANSFERS, (long) fromAccountId,
+                    null, occurredAt, "Wire #" + transactionId + " to account #" + toAccountId));
+        } catch (DataAccessException e) {
+            warnings.add("Could not confirm the wire-transfer activity log.");
+        }
+
+        return new WireTransferResult(outgoing, List.copyOf(warnings));
     }
 
-    // US-24: blocks withdrawals and outgoing transfers. 
+    // US-24: blocks withdrawals and outgoing transfers.
     public void freezeAccount(Session session, int accountId) {
         Account account = getAccount(session, accountId);
         if (account.getStatus() != AccountStatus.ACTIVE) {
@@ -102,8 +139,7 @@ public class EmployeeService {
         accountDAO.updateAccountStatus(accountId, AccountStatus.FROZEN);
     }
 
-    
-    // US-25: unfreeze after review. 
+    // US-25: unfreeze after review.
     public void unfreezeAccount(Session session, int accountId, String reason) {
         Account account = getAccount(session, accountId);
         InputValidator.required(reason, "The outcome of the review");
@@ -113,4 +149,3 @@ public class EmployeeService {
         accountDAO.updateAccountStatus(accountId, AccountStatus.ACTIVE);
     }
 }
-

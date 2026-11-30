@@ -3,3 +3,4 @@
 /.vscode/
 /.github/modernize/
 /mongodb-test.properties
+/sqldb.properties

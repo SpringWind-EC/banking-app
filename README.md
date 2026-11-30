@@ -23,6 +23,16 @@ MONGODB_URI=mongodb://127.0.0.1:27017
 
 Git ignores this file. The integration tests use its value first and fall back to the `MONGODB_URI` environment variable when the file or value is missing.
 
+### Try creating an account note
+
+From the repository root, with `MONGODB_URI` saved in `mongodb-test.properties`, run the console.
+
+```powershell
+mvn -q compile exec:java
+```
+
+Choose **1. Create account note**. Enter positive account and employee IDs, the note text, and one or more comma-separated tags. Leave the related transaction ID blank if there is none. The console prints the note ID after saving. Use test IDs and text. The app writes to the `banking_app` MongoDB database, so the configured MongoDB user needs write access there.
+
 ### Run the MongoDB integration tests
 
 From the repository root, run:

@@ -3,14 +3,12 @@ package com.revature.banking.service;
 import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.NoteSearch;
+import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.model.ActivityLog;
+import com.revature.banking.model.ActivityLog.Action;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.*;
 
 public class AccountNoteService {
 

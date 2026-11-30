@@ -19,15 +19,11 @@ import java.util.List;
 
 public class PostgresTransactionDAO implements TransactionDAO {
 
-    private static final String ADD_TO_BALANCE =
-            "UPDATE bankapp.accounts SET balance = balance + ? WHERE account_id=? AND status <> 'CLOSED'";
+    private static final String ADD_TO_BALANCE = "UPDATE bankapp.accounts SET balance = balance + ? WHERE account_id=? AND status <> 'CLOSED'";
     // money can only leave an active account that has enough money in it
-    private static final String TAKE_FROM_BALANCE =
-            "UPDATE bankapp.accounts SET balance = balance - ? WHERE account_id=? AND status='ACTIVE' AND balance >= ?";
-    private static final String SELECT_BALANCE =
-            "SELECT balance FROM bankapp.accounts WHERE account_id=?";
-    private static final String INSERT_TRANSACTION =
-            "INSERT INTO bankapp.transactions VALUES(DEFAULT,?,?,?,?,?,?,?,?)";
+    private static final String TAKE_FROM_BALANCE = "UPDATE bankapp.accounts SET balance = balance - ? WHERE account_id=? AND status='ACTIVE' AND balance >= ?";
+    private static final String SELECT_BALANCE = "SELECT balance FROM bankapp.accounts WHERE account_id=?";
+    private static final String INSERT_TRANSACTION = "INSERT INTO bankapp.transactions VALUES(DEFAULT,?,?,?,?,?,?,?,?) RETURNING *";
 
     @Override
     public boolean deposit(int accountId, BigDecimal amount, String description, Integer employeeId) {
@@ -84,57 +80,47 @@ public class PostgresTransactionDAO implements TransactionDAO {
     }
 
     @Override
-    public boolean transfer(int fromAccountId, int toAccountId, BigDecimal amount, String description) {
+    public boolean transfer(int fromAccountId, int toAccountId, BigDecimal amount,
+            String description) {
         return moveMoney(fromAccountId, toAccountId, amount, description, null,
-                TransactionType.TRANSFER_OUT, TransactionType.TRANSFER_IN);
+                TransactionType.TRANSFER_OUT, TransactionType.TRANSFER_IN) != null;
     }
 
     @Override
-    public boolean wireTransfer(int fromAccountId, int toAccountId, BigDecimal amount,
-                                String description, int employeeId) {
+    public Transaction wireTransfer(int fromAccountId, int toAccountId, BigDecimal amount,
+            String description, int employeeId) {
         return moveMoney(fromAccountId, toAccountId, amount, description, employeeId,
                 TransactionType.WIRE_OUT, TransactionType.WIRE_IN);
     }
 
-    
     // Debit one account and credit the other as one transaction
-   
-    private boolean moveMoney(int fromAccountId, int toAccountId, BigDecimal amount, String description,
-                              Integer employeeId, TransactionType outType, TransactionType inType) {
+
+    private Transaction moveMoney(int fromAccountId, int toAccountId, BigDecimal amount,
+            String description, Integer employeeId,
+            TransactionType outType, TransactionType inType) {
         try (Connection conn = ConnectionUtil.getConnection()) {
+            conn.setAutoCommit(false);
             try {
-                conn.setAutoCommit(false);
-
-                // Debit the sender's account
-                if (takeFromBalance(conn, fromAccountId, amount) == 0) {
+                if (takeFromBalance(conn, fromAccountId, amount) == 0
+                        || addToBalance(conn, toAccountId, amount) == 0) {
                     conn.rollback();
-                    return false;
-                }
-                // Credit the receiver's account
-                if (addToBalance(conn, toAccountId, amount) == 0) {
-                    conn.rollback();
-                    return false;
+                    return null;
                 }
 
-                BigDecimal fromBalance = selectBalance(conn, fromAccountId);
-                BigDecimal toBalance = selectBalance(conn, toAccountId);
-                insertTransaction(conn, fromAccountId, outType, amount, fromBalance,
-                        toAccountId, employeeId, description);
-                insertTransaction(conn, toAccountId, inType, amount, toBalance,
-                        fromAccountId, employeeId, description);
+                Transaction outgoing = insertTransaction(conn, fromAccountId, outType, amount,
+                        selectBalance(conn, fromAccountId), toAccountId, employeeId, description);
+                insertTransaction(conn, toAccountId, inType, amount,
+                        selectBalance(conn, toAccountId), fromAccountId, employeeId, description);
 
-                // both updates succeeded - make the changes permanent
                 conn.commit();
-                return true;
+                return outgoing;
             } catch (SQLException e) {
-                // undo any partial changes made during this transaction
                 conn.rollback();
                 throw e;
-            } finally {
-                conn.setAutoCommit(true);
             }
         } catch (SQLException e) {
-            throw new DataAccessException("The transfer failed. No money was moved.", e);
+            throw new DataAccessException(
+                    "Could not confirm the transfer outcome. Check transaction history before retrying.", e);
         }
     }
 
@@ -220,7 +206,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
         return transactions;
     }
 
-    // helpers used inside one transaction (they share the same Connection) 
+    // helpers used inside one transaction (they share the same Connection)
 
     private int addToBalance(Connection conn, int accountId, BigDecimal amount) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(ADD_TO_BALANCE)) {
@@ -248,9 +234,9 @@ public class PostgresTransactionDAO implements TransactionDAO {
         }
     }
 
-    private void insertTransaction(Connection conn, int accountId, TransactionType type, BigDecimal amount,
-                                   BigDecimal balanceAfter, Integer counterpartyAccountId,
-                                   Integer employeeId, String description) throws SQLException {
+    private Transaction insertTransaction(Connection conn, int accountId, TransactionType type, BigDecimal amount,
+            BigDecimal balanceAfter, Integer counterpartyAccountId,
+            Integer employeeId, String description) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(INSERT_TRANSACTION)) {
             ps.setInt(1, accountId);
             ps.setString(2, type.name());
@@ -268,7 +254,12 @@ public class PostgresTransactionDAO implements TransactionDAO {
             }
             ps.setString(7, description);
             ps.setTimestamp(8, Timestamp.valueOf(LocalDateTime.now()));
-            ps.executeUpdate();
+            try (ResultSet inserted = ps.executeQuery()) {
+                if (!inserted.next()) {
+                    throw new SQLException("Transaction insert returned no row.");
+                }
+                return mapRow(inserted);
+            }
         }
     }
 
@@ -291,7 +282,6 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 counterparty,
                 employeeId,
                 rs.getString("description"),
-                rs.getTimestamp("created_at").toLocalDateTime()
-        );
+                rs.getTimestamp("created_at").toLocalDateTime());
     }
 }

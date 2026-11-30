@@ -9,7 +9,7 @@ import java.util.Properties;
 
 public class ConnectionUtil {
 
-    private static final String PROPERTIES_FILE = "src/main/resources/sqldb.properties";
+    private static final String PROPERTIES_FILE = "sqldb.properties";
 
     public static Connection getConnection() throws SQLException {
         try (FileInputStream file = new FileInputStream(PROPERTIES_FILE)) {
@@ -25,7 +25,7 @@ public class ConnectionUtil {
             String pass = System.getenv("CONN_PASS");
             if (url == null) {
                 throw new SQLException("No database settings found. Create " + PROPERTIES_FILE
-                        + " (see sqldb.properties.example) or set CONN_URL, CONN_NAME and CONN_PASS.");
+                        + " or set CONN_URL, CONN_NAME and CONN_PASS.");
             }
             return DriverManager.getConnection(url, user, pass);
         }
