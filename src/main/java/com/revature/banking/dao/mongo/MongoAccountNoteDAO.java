@@ -92,16 +92,6 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
         }
     }
 
-    private AccountNote documentToAccountNote(Document document) {
-        return new AccountNote(
-                document.getLong("accountId"),
-                document.getLong("employeeId"),
-                document.getString("text"),
-                document.getDate("createdAt").toInstant(),
-                document.getLong("relatedTransactionId"),
-                document.getList("tags", String.class, List.of()));
-    }
-
     @Override
     public List<AccountNote> getAccountNoteByTag(String... tags) {
         if (tags.length == 0) {
@@ -182,6 +172,16 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
         }
 
         return openAccounts;
+    }
+
+    private AccountNote documentToAccountNote(Document document) {
+        return new AccountNote(
+                document.getLong("accountId"),
+                document.getLong("employeeId"),
+                document.getString("text"),
+                document.getDate("createdAt").toInstant(),
+                document.getLong("relatedTransactionId"),
+                document.getList("tags", String.class, List.of()));
     }
 
     public void addActivityLog(AccountNote note, String noteId) {

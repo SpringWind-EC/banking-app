@@ -2,15 +2,15 @@
 
 ## MongoDB setup
 
-MongoDB stores employee account notes and activity logs. PostgreSQL stores core banking data, including balances and transactions. Use a local MongoDB server or a hosted MongoDB Atlas cluster. The integration tests use the MongoDB driver declared in `pom.xml`.
+MongoDB stores employee account notes and activity logs. PostgreSQL stores core banking data, including balances and transactions. Use a local MongoDB server or a hosted MongoDB Atlas cluster to run the banking console.
 
-You'll need Java 21 and Maven. Run the integration tests from the repository root, which contains `pom.xml`. MongoDB Compass is optional and lets you browse the same database from a desktop app.
+You'll need Java 21 and Maven. MongoDB Compass is optional and lets you browse the same database from a desktop app.
 
 
 ### Option A — Use a hosted MongoDB Atlas cluster
 
 1. Sign in to Atlas and open or create a project. On the **Clusters** page, select **Create** and choose the **Free (`M0`)** tier if you need a new cluster. Wait for the cluster to become available. [Deploy a free cluster](https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/)
-2. Create a database user with read/write access to `banking_app_test`. Add your current IP address to the project's IP access list. Atlas uses this separate database user to authenticate client connections. [Atlas connection prerequisites](https://www.mongodb.com/docs/atlas/driver-connection/)
+2. Create a database user with read/write access to `banking_app`. Add your current IP address to the project's IP access list. Atlas uses this separate database user to authenticate client connections. [Atlas connection prerequisites](https://www.mongodb.com/docs/atlas/driver-connection/)
 3. On the cluster, choose **Connect → Drivers → Java (Sync)** and copy the URI that starts with `mongodb+srv://`. Replace any username placeholder with your database username and replace the entire `<db_password>` placeholder, including the angle brackets, with the database user's password. Keep the URI options supplied by Atlas. If the password contains a reserved character, percent-encode it in the URI. For example, use `%40` for an `@` inside the password and keep the `@` before the cluster hostname. [Atlas connection string formatting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/)
 
 ### Save the URI for this project
@@ -21,7 +21,7 @@ Create `mongodb-test.properties` next to `pom.xml` and put the full URI after `M
 MONGODB_URI=mongodb://127.0.0.1:27017
 ```
 
-Git ignores this file. The integration tests use its value first and fall back to the `MONGODB_URI` environment variable when the file or value is missing.
+Git ignores this file. The banking console reads `MONGODB_URI` from it at startup.
 
 ### Run the banking console
 
@@ -51,7 +51,7 @@ Wires and account status updates complete in PostgreSQL before the app attempts 
 
 When a write warning appears, verify the transaction or account status and check the account's note history. Re-enter the note only if you confirm it is missing. Report missing audit entries with the relevant account, transaction, or saved note ID so they can be investigated without repeating the banking operation.
 
-### Run the MongoDB integration tests
+### Run the unit tests
 
 From the repository root, run:
 
@@ -59,7 +59,7 @@ From the repository root, run:
 mvn test
 ```
 
-These tests write and remove temporary notes in `banking_app_test`. When the run finishes, a results table is printed and saved to `target/test-report.txt`.
+The unit tests run without a database connection. Maven writes the results to `target/surefire-reports`.
 
 ### Inspect or initialize the database with Compass
 
