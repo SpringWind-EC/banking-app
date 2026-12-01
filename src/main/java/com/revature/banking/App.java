@@ -10,17 +10,15 @@ import com.revature.banking.dao.postgres.PostgresAccountDAO;
 import com.revature.banking.dao.postgres.PostgresCustomerDAO;
 import com.revature.banking.dao.postgres.PostgresEmployeeDAO;
 import com.revature.banking.dao.postgres.PostgresTransactionDAO;
-import com.revature.banking.exception.BankException;
+import com.revature.banking.presentation.ConsoleApp;
 import com.revature.banking.presentation.ConsoleIO;
-import com.revature.banking.presentation.EmployeeMenu;
 import com.revature.banking.service.AccountNoteService;
+import com.revature.banking.service.AccountService;
 import com.revature.banking.service.ActivityLogService;
 import com.revature.banking.service.AuthService;
 import com.revature.banking.service.EmployeeService;
-import com.revature.banking.service.Session;
 import org.bson.Document;
 
-import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 public class App {
@@ -37,32 +35,18 @@ public class App {
             noteDAO.ensureIndexes();
             activityLogDAO.ensureIndexes();
 
+            // PostgreSQL DAOs (connections come from ConnectionUtil)
             PostgresCustomerDAO customerDAO = new PostgresCustomerDAO();
+            PostgresAccountDAO accountDAO = new PostgresAccountDAO();
+            PostgresTransactionDAO transactionDAO = new PostgresTransactionDAO();
+
             AuthService authService = new AuthService(customerDAO, new PostgresEmployeeDAO());
-            EmployeeService employeeService = new EmployeeService(customerDAO, new PostgresAccountDAO(),
-                    new PostgresTransactionDAO(), new AccountNoteService(noteDAO),
-                    new ActivityLogService(activityLogDAO));
-            runEmployeeLogin(new ConsoleIO(scanner), authService, employeeService);
-        }
-    }
+            AccountService accountService = new AccountService(accountDAO, transactionDAO);
+            EmployeeService employeeService = new EmployeeService(customerDAO, accountDAO, transactionDAO,
+                    new AccountNoteService(noteDAO), new ActivityLogService(activityLogDAO));
 
-    private static void runEmployeeLogin(ConsoleIO io, AuthService authService, EmployeeService employeeService) {
-        String[] options = { "Employee login", "Exit" };
-
-        while (true) {
-            try {
-                if (io.menu("Banking App", options) == 2) {
-                    return;
-                }
-                String username = io.readRequired("Username: ");
-                String password = io.readPassword("Password: ");
-                Session session = authService.loginEmployee(username, password);
-                new EmployeeMenu(io, employeeService, session).run();
-            } catch (BankException e) {
-                io.error(e.getMessage());
-            } catch (NoSuchElementException e) {
-                return;
-            }
+            // Main menu: customer login, register, employee login, exit
+            new ConsoleApp(new ConsoleIO(scanner), authService, accountService, employeeService).run();
         }
     }
 }
