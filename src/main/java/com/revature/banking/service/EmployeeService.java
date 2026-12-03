@@ -203,15 +203,21 @@ public class EmployeeService {
                     + "Check the account notes before re-entering the note.");
         }
 
-        try {
-            activityLogService.createActivityLog(new ActivityLog(
-                    (long) employeeId, Action.WIRE_TRANSFERS, (long) fromAccountId,
-                    null, occurredAt, "Wire #" + transactionId + " to account #" + toAccountId));
-        } catch (DataAccessException e) {
-            warnings.add("Could not confirm the wire-transfer activity log.");
-        }
+        String wireReference = "Wire #" + transactionId;
+        logWireTransfer(new ActivityLog((long) employeeId, Action.WIRE_TRANSFERS, (long) fromAccountId,
+                null, occurredAt, wireReference + " to account #" + toAccountId), warnings);
+        logWireTransfer(new ActivityLog((long) employeeId, Action.WIRE_TRANSFERS, (long) toAccountId,
+                null, occurredAt, wireReference + " from account #" + fromAccountId), warnings);
 
         return new WireTransferResult(outgoing, List.copyOf(warnings));
+    }
+
+    private void logWireTransfer(ActivityLog log, List<String> warnings) {
+        try {
+            activityLogService.createActivityLog(log);
+        } catch (DataAccessException e) {
+            warnings.add("Could not confirm the wire-transfer activity log for account #" + log.getAccountId() + ".");
+        }
     }
 
     // US-24: blocks withdrawals and outgoing transfers.
