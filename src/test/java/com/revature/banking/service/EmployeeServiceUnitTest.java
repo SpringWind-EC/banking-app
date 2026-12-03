@@ -1,12 +1,15 @@
 package com.revature.banking.service;
 
 import com.revature.banking.dao.AccountDAO;
+import com.revature.banking.dao.AccountNoteDAO;
 import com.revature.banking.dao.ActivityLogDAO;
 import com.revature.banking.dao.CustomerDAO;
 import com.revature.banking.dao.TransactionDAO;
 import com.revature.banking.exception.BankException;
 import com.revature.banking.exception.DataAccessException;
+import com.revature.banking.exception.NoteAuditException;
 import com.revature.banking.model.Account;
+import com.revature.banking.model.AccountNote;
 import com.revature.banking.model.AccountStatus;
 import com.revature.banking.model.AccountType;
 import com.revature.banking.model.ActivityLog;
@@ -37,6 +40,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,7 +55,7 @@ class EmployeeServiceUnitTest {
     @Mock private CustomerDAO customers;
     @Mock private AccountDAO accounts;
     @Mock private TransactionDAO transactions;
-    @Mock private AccountNoteService notes;
+    @Mock private AccountNoteDAO notes;
     @Mock private ActivityLogDAO activityLogs;
 
     private final Session employee = new Session(Role.EMPLOYEE, EMPLOYEE_ID, "jsmith", "Jordan Smith");
@@ -61,7 +65,8 @@ class EmployeeServiceUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new EmployeeService(customers, accounts, transactions, notes, new ActivityLogService(activityLogs));
+        service = new EmployeeService(customers, accounts, transactions, new AccountNoteService(notes),
+                new ActivityLogService(activityLogs));
         when(accounts.selectAccountById(SOURCE_ID)).thenReturn(new Account(SOURCE_ID, 1, AccountType.CHECKING,
                 new BigDecimal("100.00"), AccountStatus.ACTIVE, NOW));
         when(accounts.selectAccountById(DESTINATION_ID)).thenReturn(new Account(DESTINATION_ID, 2, AccountType.CHECKING,
@@ -118,9 +123,51 @@ class EmployeeServiceUnitTest {
     }
 
     @Test
+    void completedWireIsReturnedWhenTheNoteAndBothActivityLogsFail() {
+        when(transactions.wireTransfer(SOURCE_ID, DESTINATION_ID, AMOUNT, REASON, EMPLOYEE_ID)).thenReturn(outgoing);
+        when(notes.createAccountNote(any(AccountNote.class)))
+                .thenThrow(new DataAccessException("Note write unavailable", null));
+        when(activityLogs.createAcctivityLog(any(ActivityLog.class)))
+                .thenThrow(new DataAccessException("Audit write unavailable", null));
+
+        var result = service.wireTransfer(employee, SOURCE_ID, DESTINATION_ID, AMOUNT, REASON);
+
+        assertSame(outgoing, result.transaction());
+        assertEquals(List.of(
+                "Could not confirm the wire note and its note-creation audit. "
+                        + "Check the account notes before re-entering the note.",
+                "Could not confirm the wire-transfer activity log for account #" + SOURCE_ID + ".",
+                "Could not confirm the wire-transfer activity log for account #" + DESTINATION_ID + "."),
+                result.warnings());
+        verifyWireWritesInOrder();
+    }
+
+    @Test
+    void completedWireReportsTheSavedNoteIdWhenOnlyItsNoteAuditFails() {
+        when(transactions.wireTransfer(SOURCE_ID, DESTINATION_ID, AMOUNT, REASON, EMPLOYEE_ID)).thenReturn(outgoing);
+        when(notes.createAccountNote(any(AccountNote.class))).thenThrow(new NoteAuditException("wire-note-41",
+                new DataAccessException("Note audit unavailable", null)));
+
+        var result = service.wireTransfer(employee, SOURCE_ID, DESTINATION_ID, AMOUNT, REASON);
+
+        assertSame(outgoing, result.transaction());
+        assertEquals(List.of("Account note wire-note-41 was saved. Its activity log could not be confirmed."),
+                result.warnings());
+        verifyWireWritesInOrder();
+    }
+
+    @Test
     void unsuccessfulWireDoesNotCreateActivityLogs() {
         assertThrows(BankException.class, () -> service.wireTransfer(employee, SOURCE_ID, DESTINATION_ID, AMOUNT, REASON));
 
         verifyNoInteractions(activityLogs, notes);
+    }
+
+    private void verifyWireWritesInOrder() {
+        InOrder writes = inOrder(transactions, notes, activityLogs);
+        writes.verify(transactions).wireTransfer(SOURCE_ID, DESTINATION_ID, AMOUNT, REASON, EMPLOYEE_ID);
+        writes.verify(notes).createAccountNote(any(AccountNote.class));
+        writes.verify(activityLogs, times(2)).createAcctivityLog(any(ActivityLog.class));
+        verifyNoMoreInteractions(transactions, notes, activityLogs);
     }
 }
