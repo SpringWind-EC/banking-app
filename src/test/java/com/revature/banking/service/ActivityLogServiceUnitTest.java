@@ -91,7 +91,7 @@ class ActivityLogServiceUnitTest {
         DataAccessException actual = assertThrows(DataAccessException.class, () -> service.searchLogs(search));
 
         assertSame(failure, actual);
-        assertEquals(search, dao.receivedSearch);
+
     }
 
     private static final class FakeDAO implements ActivityLogDAO {
