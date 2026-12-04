@@ -22,12 +22,14 @@ public class CustomerMenu {
     private final AuthService authService;
     private final AccountService accountService;
     private final Session session;
+    private final CustomerAccountPicker accountPicker;
 
     public CustomerMenu(ConsoleIO io, AuthService authService, AccountService accountService, Session session) {
         this.io = io;
         this.authService = authService;
         this.accountService = accountService;
         this.session = session;
+        this.accountPicker = new CustomerAccountPicker(accountService);
     }
 
     public void run() {
@@ -81,13 +83,12 @@ public class CustomerMenu {
         io.printAccounts(accountService.getMyAccounts(session));
     }
 
-    private int pickAccount(String prompt) {
-        io.printAccounts(accountService.getMyAccounts(session));
-        return io.readInt(prompt);
-    }
-
     private void deposit() {
-        int accountId = pickAccount("Deposit into account #: ");
+        Account account = accountPicker.chooseMyAccount(io, session, "Deposit into which account?");
+        if (account == null) {
+            return;
+        }
+        int accountId = account.getAccountId();
         BigDecimal amount = io.readAmount("Amount: $");
         String memo = io.readLine("Memo (optional): ");
         accountService.deposit(session, accountId, amount, memo);
@@ -96,7 +97,11 @@ public class CustomerMenu {
     }
 
     private void withdraw() {
-        int accountId = pickAccount("Withdraw from account #: ");
+        Account account = accountPicker.chooseMyAccount(io, session, "Withdraw from which account?");
+        if (account == null) {
+            return;
+        }
+        int accountId = account.getAccountId();
         BigDecimal amount = io.readAmount("Amount: $");
         String memo = io.readLine("Memo (optional): ");
         accountService.withdraw(session, accountId, amount, memo);
@@ -105,8 +110,15 @@ public class CustomerMenu {
     }
 
     private void transfer() {
-        int fromId = pickAccount("From your account #: ");
-        int toId = io.readInt("To account # (yours or another customer's): ");
+        Account from = accountPicker.chooseMyAccount(io, session, "Transfer from which account?");
+        if (from == null) {
+            return;
+        }
+        int fromId = from.getAccountId();
+        Integer toId = accountPicker.chooseTransferDestination(io, session, fromId);
+        if (toId == null) {
+            return;
+        }
         BigDecimal amount = io.readAmount("Amount: $");
         String memo = io.readLine("Memo (optional): ");
         if (!io.confirm("Transfer " + ConsoleIO.money(amount) + " from #" + fromId + " to #" + toId + "?")) {
@@ -120,7 +132,11 @@ public class CustomerMenu {
 
     // US-16, US-17
     private void history() {
-        int accountId = pickAccount("Show history for account #: ");
+        Account account = accountPicker.chooseMyAccount(io, session, "Show history for which account?");
+        if (account == null) {
+            return;
+        }
+        int accountId = account.getAccountId();
         int filter = io.menu("Filter", new String[]{"Show all", "By type", "By date range"});
         List<Transaction> transactions;
         if (filter == 2) {
@@ -143,7 +159,11 @@ public class CustomerMenu {
     }
 
     private void closeAccount() {
-        int accountId = pickAccount("Account # to close: ");
+        Account account = accountPicker.chooseMyAccount(io, session, "Close which account?");
+        if (account == null) {
+            return;
+        }
+        int accountId = account.getAccountId();
         if (!io.confirm("Close account #" + accountId + "? This cannot be undone")) {
             System.out.println("  Nothing was changed.");
             return;
@@ -174,9 +194,9 @@ public class CustomerMenu {
 
     // US-04
     private void changePassword() {
-        String current = io.readRequired("Current password: ");
-        String newPassword = io.readRequired("New password: ");
-        String repeat = io.readRequired("Repeat new password: ");
+        String current = io.readPassword("Current password: ");
+        String newPassword = io.readPassword("New password: ");
+        String repeat = io.readPassword("Repeat new password: ");
         if (!newPassword.equals(repeat)) {
             io.error("The new passwords don't match. Nothing was changed.");
             return;

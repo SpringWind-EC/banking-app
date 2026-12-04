@@ -40,6 +40,9 @@ public class ConsoleApp {
                     case 2 -> register();
                     case 3 -> employeeLogin();
                 }
+            } catch (NoSuchElementException e) {
+                // the input ended (e.g. Ctrl+D) - close the app instead of crashing
+                return;
             } catch (BankException e) {
                 io.error(e.getMessage());
             } catch (NoSuchElementException e) {

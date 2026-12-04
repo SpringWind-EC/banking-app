@@ -35,6 +35,7 @@ public class App {
             noteDAO.ensureIndexes();
             activityLogDAO.ensureIndexes();
 
+            // PostgreSQL DAOs (connections come from ConnectionUtil)
             PostgresCustomerDAO customerDAO = new PostgresCustomerDAO();
             PostgresAccountDAO accountDAO = new PostgresAccountDAO();
             PostgresTransactionDAO transactionDAO = new PostgresTransactionDAO();
