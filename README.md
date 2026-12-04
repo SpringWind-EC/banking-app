@@ -1,67 +1,166 @@
 # Banking App
 
-## MongoDB setup
+Banking App is a Java 21 command-line application for a simulated bank. Customers manage their own accounts, and employees handle bank-wide account operations and reviews. PostgreSQL stores balances and transaction history. MongoDB stores employee notes and activity logs.
 
-MongoDB stores employee account notes and activity logs. PostgreSQL stores core banking data, including balances and transactions. Use a local MongoDB server or a hosted MongoDB Atlas cluster to run the banking console.
+## Features
 
-You'll need Java 21 and Maven. MongoDB Compass is optional and lets you browse the same database from a desktop app.
+| Role | What you can do |
+| --- | --- |
+| Customer | Register, sign in, open checking or savings accounts, view balances, deposit, withdraw, and send funds to another account in the app. Filter transaction history by type or date, update your profile or password, and close an active account with a zero balance. |
+| Employee | Search for customers, view their accounts and transaction history, process wires between accounts in the app, freeze or unfreeze accounts, and list frozen accounts. Add notes or suspicious-activity flags, list accounts with open flags, and filter notes and activity logs. |
 
+When an account is frozen, deposits can still be accepted, while withdrawals and outgoing transfers are blocked. Employees record a review outcome when unfreezing an account. A note tagged `resolved` clears an earlier suspicious-activity flag. A later suspicious-activity note reopens it. To correct a note, add a follow-up with the `correction` tag.
 
-### Option A — Use a hosted MongoDB Atlas cluster
+## Getting started
 
-1. Sign in to Atlas and open or create a project. On the **Clusters** page, select **Create** and choose the **Free (`M0`)** tier if you need a new cluster. Wait for the cluster to become available. [Deploy a free cluster](https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/)
-2. Create a database user with read/write access to `banking_app`. Add your current IP address to the project's IP access list. Atlas uses this separate database user to authenticate client connections. [Atlas connection prerequisites](https://www.mongodb.com/docs/atlas/driver-connection/)
-3. On the cluster, choose **Connect → Drivers → Java (Sync)** and copy the URI that starts with `mongodb+srv://`. Replace any username placeholder with your database username and replace the entire `<db_password>` placeholder, including the angle brackets, with the database user's password. Keep the URI options supplied by Atlas. If the password contains a reserved character, percent-encode it in the URI. For example, use `%40` for an `@` inside the password and keep the `@` before the cluster hostname. [Atlas connection string formatting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/)
+You need a JDK 21, Maven, a running PostgreSQL server with the `psql` command available, and either a running MongoDB server or a MongoDB Atlas cluster. Run the commands from the directory containing [pom.xml](pom.xml).
 
-### Save the URI for this project
+### 1. Set up PostgreSQL
 
-Create `mongodb-test.properties` next to `pom.xml` and put the full URI after `MONGODB_URI=` on one line, without quotes. For a local server with default settings, the file can contain:
+Start your PostgreSQL server and create an empty development database. The commands below use a server on port 5432 and a PostgreSQL role named `postgres`. Replace the connection details if your setup differs.
+
+**Run the schema script only against a fresh or disposable database.** It drops and recreates the entire `bankapp` schema, including any existing data.
+
+```powershell
+psql -h localhost -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE banking_app;"
+psql -h localhost -p 5432 -U postgres -d banking_app -v ON_ERROR_STOP=1 -f database/schema.sql
+```
+
+For a demo, load [database/seed.sql](database/seed.sql) once after creating the schema. It adds employees `jsmith` and `mgarcia`, customers `alice` and `bob`, and sample accounts and transactions.
+
+```powershell
+psql -h localhost -p 5432 -U postgres -d banking_app -v ON_ERROR_STOP=1 -f database/seed.sql
+```
+
+Create `sqldb.properties` beside `pom.xml` and fill in your PostgreSQL credentials.
+
+```properties
+CONNECTION_URL=jdbc:postgresql://localhost:5432/banking_app
+CONNECTION_USERNAME=postgres
+CONNECTION_PASSWORD=<your PostgreSQL password>
+```
+
+If the file is absent, the app can read `CONN_URL`, `CONN_NAME`, and `CONN_PASS` from the environment.
+
+### 2. Set up MongoDB
+
+Start your local MongoDB service and create `mongodb-test.properties` beside `pom.xml`. For a local server using the default port without authentication, use the following setting.
 
 ```properties
 MONGODB_URI=mongodb://127.0.0.1:27017
 ```
 
-Git ignores this file. The banking console reads `MONGODB_URI` from it at startup.
+For Atlas, add your IP to the project's access list, create a database user with read/write access to `banking_app`, and copy the **Java (Sync)** driver URI into the file. Fill in the database user's credentials and percent-encode any reserved characters in the password. [MongoDB Atlas connection guide](https://www.mongodb.com/docs/atlas/driver-connection/)
 
-### Run the banking console
+The console checks MongoDB connectivity and creates the collection indexes at startup. You can inspect the collections by connecting MongoDB Compass to the same deployment. [MongoDB Compass connection guide](https://www.mongodb.com/docs/compass/connect/)
 
-Before running the console, configure `MONGODB_URI` as above and point `sqldb.properties` at the PostgreSQL database using `CONNECTION_URL`, `CONNECTION_USERNAME`, and `CONNECTION_PASSWORD`. You can also use the `CONN_URL`, `CONN_NAME`, and `CONN_PASS` environment variables if the file is absent. The PostgreSQL database needs the schema from `database/schema.sql` and an employee login.
+Both properties files are Git-ignored. Keep your database credentials in those local files or in the PostgreSQL environment variables.
 
-Run the console from the repository root.
+### 3. Run the console
 
 ```powershell
-mvn -q compile exec:java
+mvn compile exec:java
 ```
 
-The main menu offers **Customer login**, **Register as a new customer**, and **Employee login**. Each login opens the menu for that role.
+Choose **Register as a new customer** to create an app login, then sign in through **Customer login**. To try the employee features, use **Employee login** with a seeded staff account. The seed stores password hashes. If the demo password has not been provided, set one for a seeded employee in your local database using the steps below.
 
-Choose **Employee login**, then **Create an account note or flag**. Choose the note type and select from the numbered account list. Select a transaction from that account’s history or choose **No linked transaction**. The console skips that selection if there is no history. Select or deselect existing tags by number, or add a custom tag. A suspicious-activity flag automatically gets the `suspicious-activity` tag. The signed-in employee is shown and recorded as the author. The app writes notes and activity logs to the `banking_app` MongoDB database, so the configured MongoDB user needs read and write access there.
+<details>
+<summary>Set a local demo password for jsmith</summary>
 
-Choose **List accounts with open flags** to see the current PostgreSQL account records for open suspicious-activity flags. Add a new note tagged `resolved` when a review clears a flag.
+After compiling, save this example as `DemoPasswordHash.java` in a temporary folder. It uses only the JDK and the project's compiled password hasher.
 
-Choose **View and filter account notes** for an individual account or all accounts. Select a tag, author, or date range to narrow the newest-first history. A linked transaction is shown by ID. To correct a note, add a new note with the `correction` tag and describe what changed.
+```java
+import com.revature.banking.security.PasswordHasher;
 
-Choose **View and filter activity logs** for an individual account or all activity. Filters support employee, action, and date range. Use **All activity logs** for customer-level events such as viewing a customer's accounts. Both histories display dates and interpret date filters in the console's local time zone. The end date includes the full day.
+public class DemoPasswordHash {
+    public static void main(String[] args) {
+        char[] password = System.console().readPassword("Local demo password: ");
+        System.out.println(PasswordHasher.hash(new String(password)));
+    }
+}
+```
 
-### Cross-database writes and recovery
+From an interactive terminal in the project directory, run the file using its actual path. Enter a password used only for this local demo and copy the generated hash.
 
-PostgreSQL is the system of record for balances, transactions, and account status. MongoDB notes and activity logs refer to PostgreSQL records through numeric account, customer, employee, and optional transaction IDs. Account notes use tags for categorization. The note collection indexes tags and the combination of account ID and descending creation time. The activity-log collection indexes account ID and descending occurrence time.
+```powershell
+java --class-path target/classes "C:\path\to\DemoPasswordHash.java"
+```
 
-Wires and account status updates complete in PostgreSQL before the app attempts the MongoDB note or audit writes. The console reports the completed banking operation and lists any MongoDB writes it could not confirm. If a note was saved and only its audit write failed, the console shows the saved note ID and an audit warning. Notes remain available in the account's note history.
+Open `psql -h localhost -p 5432 -U postgres -d banking_app` and run this statement with the generated hash.
 
-When a write warning appears, verify the transaction or account status and check the account's note history. Re-enter the note only if you confirm it is missing. Report missing audit entries with the relevant account, transaction, or saved note ID so they can be investigated without repeating the banking operation.
+```sql
+UPDATE bankapp.employees
+SET password_hash = '<paste-generated-hash-here>'
+WHERE username = 'jsmith';
+```
 
-### Run the unit tests
+Use `jsmith` and your chosen password in the employee login menu.
 
-From the repository root, run:
+</details>
+
+## Architecture and storage
+
+The console starts at `com.revature.banking.App`. The `presentation` package handles menus and input. The `service` package handles authentication, permissions, validation, and banking rules. Services call DAO interfaces, with implementations in `dao.postgres` for JDBC operations and `dao.mongo` for MongoDB operations. The `model` package holds the shared domain objects, and `config` loads connection settings. Passwords are stored as salted PBKDF2 hashes. See the [project brief](P1_BankingApp.md) for the original requirements.
+
+### PostgreSQL
+
+PostgreSQL is the system of record for identities, accounts, balances, statuses, and transactions. Foreign keys connect related rows, and JDBC transactions keep balance changes and ledger entries together. A transfer records an outgoing and an incoming entry in the same database transaction. The full schema is in [database/schema.sql](database/schema.sql).
+
+| Table | Stores |
+| --- | --- |
+| `bankapp.customers` | Customer login and profile information. One customer can own multiple accounts. |
+| `bankapp.employees` | Employee login and profile information. Employee-initiated transaction rows reference the processing employee. |
+| `bankapp.accounts` | Account type, balance, status, and the owning customer's ID. |
+| `bankapp.transactions` | Account ID, movement type, amount, resulting balance, and optional counterparty account and employee IDs. |
+
+### MongoDB
+
+The `banking_app` database stores employee notes and audit events as documents. Tags support note filtering, and optional IDs let events refer to an account or customer as appropriate. The application uses numeric PostgreSQL IDs to link records across databases.
+
+| Collection | Indexes |
+| --- | --- |
+| `accountNotes` | `tags` ascending, plus a compound index on `accountId` ascending and `createdAt` descending. |
+| `activityLogs` | Compound index on `accountId` ascending and `occurredAt` descending. |
+
+An example `accountNotes` document, shown without its generated `_id`. The `relatedTransactionId` field is optional.
+
+```json
+{
+  "accountId": 1,
+  "employeeId": 1,
+  "text": "Reviewed the opening deposit.",
+  "createdAt": { "$date": "2026-11-02T14:30:00Z" },
+  "tags": ["review"],
+  "relatedTransactionId": 1
+}
+```
+
+An example `activityLogs` document for a customer-level event. Use **All activity logs** to find customer-level events that have no account ID.
+
+```json
+{
+  "employeeId": 1,
+  "actionType": "VIEWING_CUSTOMER_ACCOUNTS",
+  "customerId": 1,
+  "occurredAt": { "$date": "2026-11-02T14:25:00Z" },
+  "details": "Viewed customer info >1"
+}
+```
+
+### Cross-database consistency
+
+Wires and changes to account status complete in PostgreSQL before the app attempts the associated MongoDB writes. If MongoDB reports a failure, the console shows the completed banking operation alongside a warning. If a note was saved and its audit write failed, the console reports the saved note ID. Check the transaction or status and the account's note history before taking further action. If a note is missing, recreate only the note and use the transaction or account ID to investigate any missing audit entries.
+
+## Tests
 
 ```powershell
 mvn test
 ```
 
-The unit tests run without a database connection. Maven writes the results to `target/surefire-reports`.
+The JUnit 5 and Mockito suite exercises service rules, input validation, console behavior, MongoDB DAO queries and document mapping, and failure handling. The tests use mocks or fakes for persistence and run without either database server. Maven writes results to `target/surefire-reports`.
 
-### Inspect or initialize the database with Compass
+## Known limitations
 
-1. In Compass, select **Add New Connection**. For local MongoDB, use `mongodb://127.0.0.1:27017` or the URI for your local configuration. For Atlas, use the URI from **Connect → Compass**, with your database user credentials filled in. Click **Connect**. Use the same MongoDB deployment for Compass and Java. [Connect MongoDB Compass](https://www.mongodb.com/docs/compass/connect/)
-
+- Staff logins are provisioned in PostgreSQL. The console provides public registration for customers.
+- The wire workflow accepts the reason and requester in one free-text field. PostgreSQL records the employee who processed the wire.
+- PostgreSQL and MongoDB writes can succeed independently. Recovering a missing note or investigating a missing audit event is a manual step.
