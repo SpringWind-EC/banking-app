@@ -52,47 +52,7 @@ The console checks MongoDB connectivity and creates the collection indexes at st
 
 Both properties files are Git-ignored. Keep your database credentials in those local files or in the PostgreSQL environment variables.
 
-### 3. Run the console
 
-```powershell
-mvn compile exec:java
-```
-
-Choose **Register as a new customer** to create an app login, then sign in through **Customer login**. To try the employee features, use **Employee login** with a seeded staff account. The seed stores password hashes. If the demo password has not been provided, set one for a seeded employee in your local database using the steps below.
-
-<details>
-<summary>Set a local demo password for jsmith</summary>
-
-After compiling, save this example as `DemoPasswordHash.java` in a temporary folder. It uses only the JDK and the project's compiled password hasher.
-
-```java
-import com.revature.banking.security.PasswordHasher;
-
-public class DemoPasswordHash {
-    public static void main(String[] args) {
-        char[] password = System.console().readPassword("Local demo password: ");
-        System.out.println(PasswordHasher.hash(new String(password)));
-    }
-}
-```
-
-From an interactive terminal in the project directory, run the file using its actual path. Enter a password used only for this local demo and copy the generated hash.
-
-```powershell
-java --class-path target/classes "C:\path\to\DemoPasswordHash.java"
-```
-
-Open `psql -h localhost -p 5432 -U postgres -d banking_app` and run this statement with the generated hash.
-
-```sql
-UPDATE bankapp.employees
-SET password_hash = '<paste-generated-hash-here>'
-WHERE username = 'jsmith';
-```
-
-Use `jsmith` and your chosen password in the employee login menu.
-
-</details>
 
 ## Architecture and storage
 
