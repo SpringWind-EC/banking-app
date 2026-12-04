@@ -5,3 +5,4 @@
 /mongodb-test.properties
 /sqldb.properties
 /demo-logins.properties
+/view_tables.sql
