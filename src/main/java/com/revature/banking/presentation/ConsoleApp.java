@@ -45,9 +45,10 @@ public class ConsoleApp {
                 return;
             } catch (BankException e) {
                 io.error(e.getMessage());
-            } catch (NoSuchElementException e) {
-                return;
             }
+            // catch (NoSuchElementException e) {
+            // return;
+            // }
         }
     }
 
