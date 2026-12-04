@@ -21,10 +21,6 @@ Start your PostgreSQL server and create an empty development database. The comma
 
 **Run the schema script only against a fresh or disposable database.** It drops and recreates the entire `bankapp` schema, including any existing data.
 
-```powershell
-psql -h localhost -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE banking_app;"
-psql -h localhost -p 5432 -U postgres -d banking_app -v ON_ERROR_STOP=1 -f database/schema.sql
-```
 
 For a demo, load [database/seed.sql](database/seed.sql) once after creating the schema. It adds employees `jsmith` and `mgarcia`, customers `alice` and `bob`, and sample accounts and transactions.
 
@@ -159,8 +155,4 @@ mvn test
 
 The JUnit 5 and Mockito suite exercises service rules, input validation, console behavior, MongoDB DAO queries and document mapping, and failure handling. The tests use mocks or fakes for persistence and run without either database server. Maven writes results to `target/surefire-reports`.
 
-## Known limitations
 
-- Staff logins are provisioned in PostgreSQL. The console provides public registration for customers.
-- The wire workflow accepts the reason and requester in one free-text field. PostgreSQL records the employee who processed the wire.
-- PostgreSQL and MongoDB writes can succeed independently. Recovering a missing note or investigating a missing audit event is a manual step.
