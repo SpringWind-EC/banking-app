@@ -1,10 +1,11 @@
 package com.revature.banking.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -59,16 +60,15 @@ class CustomerMenuUnitTest {
     }
 
     @Test
-    void depositsIntoTheAccountNumberEnteredByTheCustomer() {
+    void depositsIntoTheSelectedAccount() {
         chooseActionThenLogOut(3);
         when(accountService.getMyAccounts(session)).thenReturn(List.of(checking, savings));
-        when(io.readInt("Deposit into account #: ")).thenReturn(5);
+        when(io.menu(eq("Deposit into which account?"), any(String[].class))).thenReturn(2);
         enterAmountAndMemo();
         when(accountService.getMyAccount(session, 5)).thenReturn(savings);
 
         customerMenu.run();
 
-        verify(io).printAccounts(List.of(checking, savings));
         verify(accountService).deposit(session, 5, AMOUNT, MEMO);
     }
 
@@ -83,35 +83,36 @@ class CustomerMenuUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {5, 30})
-    void transfersToTheEnteredDestinationAccount(int destinationId) {
-        enterTransferDetails(destinationId);
+    @CsvSource({"1, 5", "2, 30"})
+    void transfersToTheSelectedDestinationAccount(int destinationOption, int destinationId) {
+        enterTransferDetails(destinationOption, destinationId);
         when(io.confirm(anyString())).thenReturn(true);
         when(accountService.getMyAccount(session, 4)).thenReturn(checking);
 
         customerMenu.run();
 
-        verify(io).printAccounts(List.of(checking, savings));
         verify(accountService).transfer(session, 4, destinationId, AMOUNT, MEMO);
     }
 
     @Test
     void decliningTransferConfirmationLeavesAccountsUntouched() {
-        enterTransferDetails(30);
+        enterTransferDetails(2, 30);
         when(io.confirm(anyString())).thenReturn(false);
 
         customerMenu.run();
 
         verify(io).confirm(anyString());
-        verify(accountService).getMyAccounts(session);
-        verifyNoMoreInteractions(accountService);
+        verify(accountService, never()).transfer(any(), anyInt(), anyInt(), any(), any());
     }
 
-    private void enterTransferDetails(int destinationId) {
+    private void enterTransferDetails(int destinationOption, int destinationId) {
         chooseActionThenLogOut(5);
         when(accountService.getMyAccounts(session)).thenReturn(List.of(checking, savings));
-        when(io.readInt("From your account #: ")).thenReturn(4);
-        when(io.readInt("To account # (yours or another customer's): ")).thenReturn(destinationId);
+        when(io.menu(eq("Transfer from which account?"), any(String[].class))).thenReturn(1);
+        when(io.menu(eq("Transfer to"), any(String[].class))).thenReturn(destinationOption);
+        if (destinationOption == 2) {
+            when(io.readInt("Other customer's account #: ")).thenReturn(destinationId);
+        }
         enterAmountAndMemo();
     }
 

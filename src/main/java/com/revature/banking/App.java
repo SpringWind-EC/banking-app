@@ -45,6 +45,8 @@ public class App {
                     transactionDAO, new AccountNoteService(noteDAO),
                     new ActivityLogService(activityLogDAO));
             new ConsoleApp(new ConsoleIO(scanner), authService, accountService, employeeService).run();
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 }
